@@ -19,6 +19,7 @@ from clawboard.backup_format import (
     MAX_MEMBERS, MAX_MANIFEST_BYTES, check_cancel, data_details, json_bytes,
     parse_json, plain_path, read_file, read_package, safe_name, stream_hash, write_package,
 )
+from clawboard.storage import _discard_temporary, _replace_with_retry
 
 
 @dataclass(frozen=True)
@@ -89,10 +90,9 @@ class RestoreTransaction:
                 stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, self.journal)
+            _replace_with_retry(temporary, self.journal)
         finally:
-            if temporary and os.path.exists(temporary):
-                os.unlink(temporary)
+            _discard_temporary(temporary)
 
     def _validate_plan(self, plan):
         if (not isinstance(plan, dict) or plan.get('format') != 'clawboard-restore'
@@ -161,7 +161,7 @@ class RestoreTransaction:
                 raise BackupError('恢复前原件校验失败，已保留现场。')
             # Same-volume rename needs no second full-file allocation when the
             # disk is full. Replay recognizes the restored target by its hash.
-            os.replace(original, target)
+            _replace_with_retry(original, target)
         elif current == entry['new_sha256']:
             target.unlink()
 
@@ -280,10 +280,11 @@ class RestoreTransaction:
                 check_cancel(cancelled)
                 plain_path(self.images_dir)
                 plain_path(self.images_dir / entry['name'], missing_ok=True)
-                os.replace(transaction / 'new/images' / entry['name'], self.images_dir / entry['name'])
+                _replace_with_retry(transaction / 'new/images' / entry['name'],
+                                    self.images_dir / entry['name'])
             check_cancel(cancelled)
             plain_path(self.data_file, missing_ok=True)
-            os.replace(transaction / 'new/data.json', self.data_file)
+            _replace_with_retry(transaction / 'new/data.json', self.data_file)
             # Cancellation after replacing JSON still rolls the entire plan back.
             check_cancel(cancelled)
             plan['phase'] = 'committed'
