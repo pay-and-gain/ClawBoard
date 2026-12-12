@@ -326,12 +326,62 @@ class TestApplicationController(unittest.TestCase):
 
     def test_close_flushes_pending_save_and_prevents_new_ui_work(self):
         self.data['settings']['theme'] = 'light'
-        self.controller.request_save()
-        self.controller.close()
+        with (patch.object(self.controller.saves, 'request',
+                           wraps=self.controller.saves.request) as snapshots,
+              patch.object(self.store, 'save', wraps=self.store.save) as writes):
+            self.controller.request_save()
+            self.controller.close()
+        snapshots.assert_called_once()
+        writes.assert_called_once()
         self.controller.close()
         self.assertEqual(self.store.load().data['settings']['theme'], 'light')
         self.assertFalse(self.controller.capture())
         self.assertIsNone(self.controller.request_save())
+
+    def test_close_after_confirmed_save_does_not_copy_or_write_again(self):
+        revision = self.controller.request_save()
+        self.assertEqual(self.controller.flush(), revision)
+        with (patch.object(self.controller.saves, 'request') as snapshots,
+              patch.object(self.store, 'save') as writes):
+            self.controller.close()
+        snapshots.assert_not_called()
+        writes.assert_not_called()
+
+    def test_close_rejects_a_skipped_snapshot_when_writes_are_expected(self):
+        with patch.object(self.store, 'save', return_value=False):
+            with self.assertRaisesRegex(OSError, '未写入'):
+                self.controller.close()
+            self.assertFalse(self.controller.closed)
+        self.controller.close()
+        self.assertTrue(self.controller.closed)
+        self.assertTrue(self.store.path.is_file())
+
+    def test_failure_of_pending_snapshot_during_close_requires_a_retry(self):
+        entered, release = threading.Event(), threading.Event()
+        flush = self.controller.saves.flush
+
+        def fail(data):
+            entered.set()
+            release.wait(3)
+            raise OSError('synthetic disk unavailable')
+
+        def release_then_flush(*args, **kwargs):
+            release.set()
+            return flush(*args, **kwargs)
+
+        with (patch.object(self.store, 'save', side_effect=fail) as writes,
+              patch.object(self.controller.saves, 'flush', side_effect=release_then_flush)):
+            self.controller.request_save()
+            try:
+                self.assertTrue(entered.wait(2))
+                with self.assertRaisesRegex(OSError, 'synthetic disk unavailable'):
+                    self.controller.close()
+                writes.assert_called_once()
+                self.assertFalse(self.controller.closed)
+            finally:
+                release.set()
+        self.controller.close()
+        self.assertTrue(self.controller.closed)
 
     def test_failed_close_preserves_live_controller_then_retries_latest_snapshot(self):
         self.data['settings']['theme'] = 'light'

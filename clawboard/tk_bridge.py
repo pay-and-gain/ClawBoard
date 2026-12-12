@@ -42,7 +42,10 @@ class TkApplicationBridge:
     def _pump(self):
         if self._closed:
             return
+        self._pump_id = None
         self.application.drain()
+        if self._closed:
+            return
         if self._deferred_capture and not self.application.capture_pending:
             request = self._deferred_capture
             self._deferred_capture = None
@@ -50,10 +53,17 @@ class TkApplicationBridge:
         if self._capture_event:
             accepted = self.request_capture()
             self._capture_event = not accepted and bool(self.app.st.get('listen'))
+        delay = 80
+        if self._background_pending():
+            delay = 20
+        elif self.app.hidden and not getattr(self.app, 'hotkey_fallback', False):
+            delay = 240
+        self._pump_id = self.root.after(delay, self._pump)
+
+    def _background_pending(self):
         paste_tasks = getattr(self.app, '_paste_tasks', None)
-        active = bool(self.application.tasks.pending or self.application.dispatcher.pending or
-                      (paste_tasks and paste_tasks.pending))
-        self._pump_id = self.root.after(20 if active else 80, self._pump)
+        return bool(self._capture_event or self._deferred_capture or self.application.pending
+                    or (paste_tasks and paste_tasks.pending))
 
     def clipboard_changed(self):
         # Windows message thread only posts a plain callback into the queue.
@@ -118,7 +128,6 @@ class TkApplicationBridge:
     def close(self):
         if self._closed:
             return
-        self.application.flush()
         self.application.close()
         self.app.close_paste()
         self._closed = True

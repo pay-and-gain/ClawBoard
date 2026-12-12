@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import query
+from clawboard.dispatch import EventDispatcher
 from clawboard.history import HistoryService, prepare_text
 from clawboard.models import default_data
 from clawboard.search import SearchService, search_snapshot
@@ -76,7 +77,7 @@ class ExitPortsTests(unittest.TestCase):
         app = system()
         app.note = lambda text: events.append('note')
         app.tip = lambda text: events.append('tip')
-        app.save = lambda *, passive: events.append(('save', passive))
+        app._prepare_final_save = lambda: events.append('prepare-save')
         app.hw = SimpleNamespace(unreg_hotkey=lambda: events.append('unregister'),
                                  tray_del=lambda: events.append('delete-tray'),
                                  stop=lambda: events.append('stop-window-thread'))
@@ -86,7 +87,7 @@ class ExitPortsTests(unittest.TestCase):
             raise OSError('synthetic disk failure')
         app.bridge = SimpleNamespace(close=fail_close)
         app.quit_app()
-        self.assertIn(('save', True), events)
+        self.assertIn('prepare-save', events)
         self.assertIn('tip', events)
         for forbidden in ('stop-hook', 'unregister', 'delete-tray', 'stop-window-thread', 'destroy'):
             self.assertNotIn(forbidden, events)
@@ -98,14 +99,14 @@ class ExitPortsTests(unittest.TestCase):
         app = system()
         app.note = lambda text: None
         app.tip = lambda text: self.fail('successful quit should not report failure')
-        app.save = lambda *, passive: events.append(('save', passive))
+        app._prepare_final_save = lambda: events.append('prepare-save')
         app.bridge = SimpleNamespace(close=lambda: events.append('bridge-close'))
         app.hw = SimpleNamespace(unreg_hotkey=lambda: events.append('unregister'),
                                  tray_del=lambda: events.append('delete-tray'),
                                  stop=lambda: events.append('stop-window-thread'))
         app.root = SimpleNamespace(destroy=lambda: events.append('destroy'))
         app.quit_app()
-        self.assertEqual(events, [('save', True), 'bridge-close', 'stop-hook', 'unregister',
+        self.assertEqual(events, ['prepare-save', 'bridge-close', 'stop-hook', 'unregister',
                                   'delete-tray', 'stop-window-thread', 'destroy'])
 
     def test_wiped_library_does_not_schedule_a_save_when_quitting(self):
@@ -137,12 +138,143 @@ class ExitPortsTests(unittest.TestCase):
         def fail():
             events.append('application-close')
             raise OSError('synthetic final-save failure')
-        bridge.application = SimpleNamespace(flush=lambda: events.append('flush'), close=fail)
+        bridge.application = SimpleNamespace(close=fail)
         with self.assertRaises(OSError):
             bridge.close()
-        self.assertEqual(events, ['flush', 'application-close'])
+        self.assertEqual(events, ['application-close'])
         self.assertFalse(bridge._closed)
         self.assertEqual(bridge._pump_id, 'pump')
+
+    def test_quit_cancels_delayed_write_and_marks_new_geometry_before_close(self):
+        from clawboard.application import ApplicationController
+        data = adapter_class('clawboard/data_adapter.py', 'DataMixin',
+                             {'normalize_item': Mock(), 'normalize_data': Mock(),
+                              'runtime': SimpleNamespace(NO_SAVE=False)})
+        system = adapter_class('clawboard/system.py', 'SystemMixin',
+                               {'stop_keyboard_hook': Mock()})
+        app = type('ClosingApp', (data, system), {})()
+        app.data = default_data()
+        app.data['geom'] = '360x510+40+20'
+        # All persistence goes to an in-memory writer owned by this test.
+        store = SimpleNamespace(recovery_required=False, save=Mock(return_value=True))
+        app.application = ApplicationController(app.data, store, SimpleNamespace())
+        self.addCleanup(app.application.close)
+        app.root, app.save_timer, app.collapsed = Scheduler(), None, False
+        app.root.geometry = Mock(return_value=app.data['geom'])
+        app.root.destroy = Mock()
+        app.note, app.tip = Mock(), Mock()
+        app.bridge = SimpleNamespace(close=app.application.close)
+
+        app.application.request_save()
+        app.application.flush()
+        store.save.reset_mock()
+        app.data['settings']['theme'] = 'light'
+        app.save(True)
+        app.root.geometry.return_value = '480x650+140+100'
+        app.quit_app()
+
+        self.assertEqual(app.root.pending, {})
+        self.assertIsNone(app.save_timer)
+        store.save.assert_called_once()
+        saved = store.save.call_args.args[0]
+        self.assertEqual(saved['settings']['theme'], 'light')
+        self.assertEqual(saved['geom'], '480x650+140+100')
+        app.tip.assert_not_called()
+        app.root.destroy.assert_called_once()
+
+    def test_geometry_only_change_is_unsaved_until_final_snapshot(self):
+        data = adapter_class('clawboard/data_adapter.py', 'DataMixin',
+                             {'normalize_item': Mock(), 'normalize_data': Mock(),
+                              'runtime': SimpleNamespace(NO_SAVE=False)})
+        app = data()
+        app.data = {'geom': '360x510+40+20'}
+        app.save_timer, app.collapsed = None, False
+        app.root = SimpleNamespace(geometry=lambda: '480x650+140+100')
+        app.application = SimpleNamespace(library_wiped=False, mark_changed=Mock())
+
+        app._prepare_final_save()
+        self.assertEqual(app.data['geom'], '480x650+140+100')
+        app.application.mark_changed.assert_called_once_with()
+        app._prepare_final_save()
+        app.application.mark_changed.assert_called_once_with()
+
+
+class PanelWakeTests(unittest.TestCase):
+    def setUp(self):
+        self.foreground = 10
+        self.fullscreen = Mock(return_value=False)
+        system = adapter_class('clawboard/system.py', 'SystemMixin', {
+            'u32': SimpleNamespace(GetForegroundWindow=lambda: self.foreground),
+            'window_is_current_process': {10: False, 20: False, 30: False, 40: True}.get,
+            '_class_name_of': lambda hwnd: 'shell_traywnd' if hwnd == 30 else 'editor',
+            '_DESKTOP_CLASSES': ('shell_traywnd',),
+            'is_fullscreen_window': self.fullscreen})
+        geometry = adapter_class('clawboard/app_geometry.py', 'GeometryMixin')
+        self.app = app = type('Panel', (system, geometry), {})()
+        app.root = Scheduler()
+        app.root.deiconify, app.root.lift = Mock(), Mock()
+        app.prev_hwnd = None
+        app.hidden, app.hotkey_fallback = True, False
+        app._need_show, app.save_timer = False, None
+        app.application = SimpleNamespace(dispatcher=EventDispatcher(), closed=False)
+        app.bridge = SimpleNamespace(_background_pending=Mock(return_value=False))
+        app.ensure_onscreen = Mock(return_value=False)
+        app.sync_topmost, app.sync_window_dpi, app.edge_update = Mock(), Mock(), Mock()
+        app.focus_search, app.render, app.tray_menu, app._poll_hotkey = Mock(), Mock(), Mock(), Mock()
+        app.note = Mock()
+
+    def delay(self):
+        self.app.poll_bg()
+        self.app.note.assert_not_called()
+        _, (delay, _) = self.app.root.pending.popitem()
+        return delay
+
+    def test_hidden_idle_poll_slows_and_skips_visible_work(self):
+        app = self.app
+        self.assertEqual(self.delay(), 450)
+        self.assertEqual(app.prev_hwnd, 10)
+        self.fullscreen.assert_not_called()
+        app.sync_topmost.assert_not_called()
+        app.sync_window_dpi.assert_not_called()
+        app.edge_update.assert_not_called()
+
+        app.bridge._background_pending.return_value = True
+        self.assertEqual(self.delay(), 120)
+        app.bridge._background_pending.return_value = False
+        app.hotkey_fallback = True
+        self.assertEqual(self.delay(), 120)
+        app._poll_hotkey.assert_called_once_with()
+        app.hidden = False
+        self.assertEqual(self.delay(), 120)
+        self.fullscreen.assert_called_once_with(10)
+        app.sync_window_dpi.assert_called_once_with()
+        app.edge_update.assert_called_once_with()
+
+    def test_hotkey_preserves_target_from_before_delayed_wake(self):
+        app = self.app
+        self.delay()
+        self.foreground = 20
+        app.on_hotkey()
+        self.foreground = 40  # An owned window may take focus before the queue drains.
+        app.root.deiconify.side_effect = lambda: self.assertEqual(app.prev_hwnd, 20)
+        app.application.dispatcher.drain()
+        self.assertFalse(app.hidden)
+        self.assertEqual(app.prev_hwnd, 20)
+        app.root.deiconify.assert_called_once_with()
+
+    def test_tray_events_dispatch_without_waiting_for_poll_and_skip_taskbar(self):
+        app = self.app
+        self.delay()
+        self.foreground = 30
+        app.on_tray('right')
+        app.tray_menu.assert_not_called()
+        app.application.dispatcher.drain()
+        app.tray_menu.assert_called_once_with()
+        app.on_tray('left')
+        app.root.deiconify.assert_not_called()
+        app.application.dispatcher.drain()
+        self.assertEqual(app.prev_hwnd, 10)
+        app.root.deiconify.assert_called_once_with()
 
 
 class SourcePortsTests(unittest.TestCase):

@@ -253,7 +253,6 @@ class AppState:
     prev_hwnd: Optional[int] = None
     save_timer: Optional[str] = None
     _need_show: bool = False
-    _tray_menu: bool = False
     hidden: bool = False
     hotkey_ok: bool = False
     hotkey_fallback: bool = False
@@ -282,6 +281,6 @@ class AppState:
     # "用户取消置顶 → 进游戏 → 退出游戏被强行改回置顶" 这种把用户意图吃掉的问题。
     _topmost_user: bool = True             # 用户期望的置顶意图（全屏抑制不改它）
     _user_pulled: bool = False             # 用户是否「主动呼出」了面板（热键/托盘/重置位置）；隐藏时清除
-    _fg_fullscreen: bool = False           # 前台窗口当前是否全屏（poll_bg 每轮刷新）
+    _fg_fullscreen: bool = False           # 面板可见时，poll_bg 刷新前台全屏状态
     _topmost_yield: bool = False           # 粘贴「让位」进行中：临时关置顶，粘完由 _restore_topmost 清除
     _topmost_applied: Optional[bool] = None  # 上次真正写进 -topmost 的值（去重，避免每 120ms 空设）

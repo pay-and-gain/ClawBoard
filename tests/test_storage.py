@@ -2,17 +2,25 @@
 """模型/存储边界回归；只操作临时目录，不创建 App 或调用 Windows API。"""
 import copy
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from clawboard.config import DEFAULT_SETTINGS, SCHEMA_VERSION
+from clawboard.media import ImageStore
 from clawboard.models import default_data, normalize_data, normalize_item
 from clawboard.storage import JsonStore, RecoveryRequiredError, StorageError
+
+
+def occupied_file(winerror):
+    error = PermissionError('synthetic file lock')
+    error.winerror = winerror
+    return error
 
 
 class ModelTests(unittest.TestCase):
@@ -157,6 +165,98 @@ class StorageTests(unittest.TestCase):
                 self.store.save(default_data())
         self.assertEqual(self.path.read_text(encoding='utf-8'), original)
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_json_save_retries_only_short_windows_access_conflicts(self):
+        windows_replace = os.replace
+        failures = iter((occupied_file(5), occupied_file(32)))
+
+        def replace(source, target):
+            error = next(failures, None)
+            if error:
+                raise error
+            windows_replace(source, target)
+
+        self.path.write_text('{"original":true}', encoding='utf-8')
+        with (patch('clawboard.storage.os.replace', side_effect=replace) as attempts,
+              patch('clawboard.storage.time.sleep') as sleep):
+            self.assertTrue(self.store.save(default_data()))
+        self.assertEqual(attempts.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(0.02), call(0.04)])
+        self.assertEqual(self.store.load().data['schema_version'], SCHEMA_VERSION)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_backup_retries_rotation_and_publication_without_losing_generations(self):
+        backup = self.path.with_name(self.path.name + '.bak')
+        backup.write_bytes(b'previous')
+        self.path.write_bytes(b'current')
+        windows_replace = os.replace
+        attempted_targets = set()
+
+        def replace(source, target):
+            if target not in attempted_targets:
+                attempted_targets.add(target)
+                raise occupied_file(32)
+            windows_replace(source, target)
+
+        with (patch('clawboard.storage.os.replace', side_effect=replace),
+              patch('clawboard.storage.time.sleep') as sleep):
+            self.assertEqual(self.store.backup(), backup)
+        self.assertEqual(sleep.call_args_list, [call(0.02), call(0.02)])
+        self.assertEqual(backup.read_bytes(), b'current')
+        self.assertEqual(backup.with_suffix('.bak.1').read_bytes(), b'previous')
+
+    def test_permanently_locked_target_fails_after_bounded_retries(self):
+        self.path.write_bytes(b'original')
+        error = occupied_file(32)
+        with (patch('clawboard.storage.os.replace', side_effect=error) as attempts,
+              patch('clawboard.storage.time.sleep') as sleep):
+            with self.assertRaises(StorageError) as failure:
+                self.store.save(default_data())
+        self.assertIs(failure.exception.__cause__, error)
+        self.assertEqual(attempts.call_count, 4)
+        self.assertEqual(sleep.call_args_list, [call(0.02), call(0.04), call(0.08)])
+        self.assertEqual(self.path.read_bytes(), b'original')
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_temp_cleanup_cannot_override_json_or_image_write_errors(self):
+        self.path.write_bytes(b'original')
+        images = ImageStore(self.path.parent / 'images')
+        for write, args, error_type in (
+                (self.store.save, (default_data(),), StorageError),
+                (self.store.backup, (), StorageError),
+                (images.write, (b'synthetic image',), PermissionError)):
+            with self.subTest(write=write.__qualname__):
+                error = occupied_file(33)
+                with (patch('clawboard.storage.os.replace', side_effect=error) as replace,
+                      patch('clawboard.storage.os.unlink', side_effect=OSError('cleanup blocked')) as unlink,
+                      patch('clawboard.storage.time.sleep') as sleep):
+                    with self.assertRaises(error_type) as failure:
+                        write(*args)
+                reported = failure.exception.__cause__ if error_type is StorageError else failure.exception
+                self.assertIs(reported, error)
+                replace.assert_called_once()
+                unlink.assert_called_once()
+                sleep.assert_not_called()
+        self.assertEqual(self.path.read_bytes(), b'original')
+        self.assertFalse(list(images.directory.glob('*.png')))
+
+    def test_image_write_retries_transient_sharing_violation(self):
+        images = ImageStore(self.path.parent / 'images')
+        windows_replace = os.replace
+        first = iter([occupied_file(32)])
+
+        def replace(source, target):
+            error = next(first, None)
+            if error:
+                raise error
+            windows_replace(source, target)
+
+        with (patch('clawboard.storage.os.replace', side_effect=replace),
+              patch('clawboard.storage.time.sleep') as sleep):
+            name = images.write(b'synthetic image')
+        sleep.assert_called_once_with(0.02)
+        self.assertEqual(images.read(name), b'synthetic image')
+        self.assertEqual(list(images.directory.iterdir()), [images.path(name)])
 
     def test_serialization_failure_preserves_original(self):
         self.path.write_text('{}', encoding='utf-8')

@@ -3,6 +3,7 @@ import os
 import ctypes
 import tkinter as tk
 from copy import deepcopy
+from itertools import chain
 from clawboard import runtime
 from threading import Event
 from clawboard.config import BASE_DIR, FONT, FONT_B, FONT_SM, scaled
@@ -181,8 +182,12 @@ class ExportDialog:
         fmt = self.fmt.get()
         # Capture immutable input before the worker starts. Reading App/Tk from
         # the job would race with a user edit, deletion, or dialog shutdown.
-        raw = [self.app.find_raw_item(item['id']) for item in self.items]
-        raw = deepcopy([item for item in raw if item is not None])
+        data = self.app.data
+        phrases = (item for group in data['groups'] for item in group.get('items', []))
+        by_id = {}
+        for item in chain(data['clip'], phrases):
+            by_id.setdefault(item.get('id'), item)
+        raw = deepcopy([by_id[item['id']] for item in self.items if item['id'] in by_id])
         if not raw:
             self.app.tip('待导出条目已被删除')
             return

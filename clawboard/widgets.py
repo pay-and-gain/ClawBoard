@@ -10,6 +10,7 @@ import tkinter as tk
 
 from clawboard.config import FONT, FONT_B, FONT_SM, FONT_MONO, WHEEL_LINES, scaled
 from clawboard.theme import T
+from clawboard.popup_menu import new_popup_menu
 from clawboard.runtime import uid
 from clawboard.classify import preview
 
@@ -303,9 +304,7 @@ class SplitDialog:
     _focus_later, _dispose = Dialog._focus_later, Dialog._dispose
 
     def mode_menu(self, anchor):
-        m = tk.Menu(self.win, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        m = new_popup_menu(self.win)
         for x in self.MODES:
             m.add_command(label=x, command=lambda x=x: (self.mode.set(x), self.do_preview()))
         m.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())

@@ -19,6 +19,7 @@ from clawboard.widgets import Dialog
 from clawboard.vlist import VirtualList
 from clawboard import onboard
 from clawboard import update
+from clawboard.popup_menu import new_popup_menu
 from clawboard.ui_controls import UIActionButton
 from clawboard.ui_icons import get_icon
 from clawboard.query_presets import TYPE_FILTERS, clear_visual_filters, has_favorite, set_filter
@@ -247,9 +248,7 @@ class UiMixin:
     def more_menu(self, e=None):
         """溢出菜单：收起的按钮一个都不丢，只是挪进菜单里"""
         hidden = getattr(self, '_tool_hidden', ()) or ()
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        m = new_popup_menu(self.root)
         for text, b in self._tool_btns:
             if text in hidden:
                 m.add_command(label='%s  %s' % (text, b._menu_text),
@@ -309,8 +308,7 @@ class UiMixin:
         self.render()
 
     def filter_menu(self):
-        menu = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], font=FONT,
-                       activebackground=T['card_h'], activeforeground=T['fg'])
+        menu = new_popup_menu(self.root, flat=False)
         for label, value in TYPE_FILTERS:
             menu.add_command(label=label, command=lambda v=value: self._set_visual_filter('type', v))
         menu.add_separator()
@@ -353,7 +351,9 @@ class UiMixin:
             self.tip('这条内容已不在当前资料中，请刷新工作台')
             return False
         if kind == 'phrase':
-            self.data['gi'] = group_index
+            if self.data['gi'] != group_index:
+                self.data['gi'] = group_index
+                self.save(True)
             self.sel_phrase = cid
         else:
             self.sel_clip = cid
@@ -376,9 +376,7 @@ class UiMixin:
         return self.data['groups'][self.data['gi']]
 
     def group_menu(self):
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        m = new_popup_menu(self.root)
         for i, g in enumerate(self.data['groups']):
             m.add_command(label=('● ' if i == self.data['gi'] else '   ') + g['name'],
                           command=lambda i=i: self.switch_group(i))

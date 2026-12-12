@@ -27,6 +27,29 @@ class RecoveryRequiredError(StorageError):
     """原数据不可读取，显式恢复前禁止自动覆盖。"""
 
 
+def _replace_with_retry(source, destination):
+    # Windows scanners can briefly deny the rename while they hold either file.
+    for delay in (0.02, 0.04, 0.08):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in (5, 32):
+                raise
+            time.sleep(delay)
+    os.replace(source, destination)
+
+
+def _discard_temporary(temporary):
+    if temporary is None:
+        return
+    try:
+        os.unlink(temporary)
+    except OSError:
+        # A failed cleanup must leave the original write error visible.
+        pass
+
+
 def _plain_entry(path, expected_mode):
     try:
         entry = path.lstat()
@@ -153,14 +176,14 @@ class JsonStore:
                 for source, destination in ((Path(str(backup) + '.1'), Path(str(backup) + '.2')),
                                             (backup, Path(str(backup) + '.1'))):
                     if source.exists():
-                        os.replace(source, destination)
-                os.replace(temporary, backup)
+                        _replace_with_retry(source, destination)
+                _replace_with_retry(temporary, backup)
+                temporary = None
                 return backup
             except OSError as error:
                 raise StorageError('创建数据备份失败：%s' % error) from error
             finally:
-                if temporary and os.path.exists(temporary):
-                    os.unlink(temporary)
+                _discard_temporary(temporary)
 
     def save(self, data):
         """写入独立临时文件并 fsync，然后原子替换；失败不改变现有数据。"""
@@ -178,7 +201,8 @@ class JsonStore:
                     os.fsync(stream.fileno())
                 if self.migration_pending:
                     self.backup()
-                os.replace(temporary, self.path)
+                _replace_with_retry(temporary, self.path)
+                temporary = None
                 self.migration_pending = False
                 return True
             except (OSError, TypeError, ValueError) as error:
@@ -186,8 +210,7 @@ class JsonStore:
                     raise
                 raise StorageError('保存数据失败：%s' % error) from error
             finally:
-                if temporary and os.path.exists(temporary):
-                    os.unlink(temporary)
+                _discard_temporary(temporary)
 
     def recover(self, data):
         """仅供用户明确恢复时调用：另存损坏原件，再尝试写入恢复数据。"""

@@ -11,11 +11,7 @@ InteractionMixin：on_click_item / on_menu_item / on_hover_item / toggle_fav / s
              on_search_return / search_menu / clear_history / select_all_visible /
              open_query_help / current_target_text / open_transform / open_export。
 """
-import tkinter as tk
-
 from clawboard import runtime
-from clawboard.config import FONT
-from clawboard.theme import T
 from clawboard.runtime import uid
 from clawboard.classify import human_size, preview
 from clawboard.privacy import display_text
@@ -23,6 +19,7 @@ from clawboard.paste_adapter import PasteMixin
 from clawboard.recycle_adapter import RecycleMixin
 from clawboard.timefmt import full_time, rel_time
 from clawboard.clipboard import clip_read
+from clawboard.popup_menu import new_popup_menu
 from clawboard.widgets import (Dialog, SplitDialog, CopyToast, ContentPreview,
                                ImagePreview)
 from clawboard.dialogs import SettingsWindow, TransformWindow, ExportDialog
@@ -162,9 +159,7 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
         kind = self.tab
         text = it['text']
         is_image = it.get('content_type') == 'image'
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        m = new_popup_menu(self.root)
         if is_image:
             m.add_command(label='复制', command=lambda: self.copy_image(it))
         else:
@@ -425,9 +420,7 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
         return 'break'
 
     def search_menu(self, e):
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        m = new_popup_menu(self.root)
         hist = list(self.data.get('search_history') or [])[:10]
         if hist:
             for q in hist:

@@ -8,6 +8,7 @@ from threading import Event
 from clawboard import config
 from clawboard.config import FONT, FONT_B, FONT_SM
 from clawboard.theme import T, is_dark
+from clawboard.popup_menu import new_popup_menu
 from clawboard.workbench_model import WorkbenchModel, collect_entries, full_preview, metadata
 
 
@@ -300,8 +301,7 @@ class WorkbenchWindow:
         self.refresh()
 
     def _type_menu(self):
-        menu = tk.Menu(self.win, tearoff=False, bg=T['panel'], fg=T['fg'],
-                       activebackground=T['card_h'], activeforeground=T['fg'], font=self._font(FONT))
+        menu = new_popup_menu(self.win, font=self._font(FONT), flat=False)
         for label, kind in self.FILTERS:
             menu.add_command(label=label, command=lambda key=kind: self.set_type(key))
         menu.tk_popup(self.type_button.winfo_rootx(),

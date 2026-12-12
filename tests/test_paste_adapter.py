@@ -243,8 +243,7 @@ class ImageMenuTests(unittest.TestCase):
         widget = types.SimpleNamespace(
             add_command=lambda *, label, command: commands.update({label: command}),
             add_separator=lambda: None, tk_popup=lambda x, y: None)
-        show = method('on_menu_item', tk=types.SimpleNamespace(Menu=lambda *a, **k: widget),
-                      T=dict(panel='', fg='', card_h=''), FONT=())
+        show = method('on_menu_item', new_popup_menu=lambda host: widget)
         app.tab, app.vlist.items = 'clip', [item]
         show(app, types.SimpleNamespace(x_root=0, y_root=0), 0)
         return commands

@@ -74,6 +74,7 @@ a = Analysis(
         'clawboard.models',
         'clawboard.onboard',
         'clawboard.paste_adapter',
+        'clawboard.popup_menu',
         'clawboard.pinyin',
         'clawboard.pinyin_data',
         'clawboard.pinyin_data_0',

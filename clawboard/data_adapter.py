@@ -42,7 +42,7 @@ class DataMixin:
         # Debounce scheduling belongs to this UI adapter; the writer never sees Tk.
         application = getattr(self, 'application', None)
         if application is not None:
-            # Hiding or exiting a wiped library should not start a fresh one.
+            # Hiding a wiped library should not start a fresh one.
             if passive and getattr(application, 'library_wiped', False):
                 return
             application.mark_changed()
@@ -51,17 +51,36 @@ class DataMixin:
 
         def request():
             self.save_timer = None
-            if not self.collapsed:
-                self.data['geom'] = self.root.geometry()
-            self.application.request_save()
+            if self._remember_geometry():
+                self.application.mark_changed()
+            self.application._submit_save()
 
-        if self.save_timer:
-            self.root.after_cancel(self.save_timer)
-            self.save_timer = None
+        self._cancel_delayed_save()
         if later:
             self.save_timer = self.root.after(300, request)
         else:
             request()
+
+    def _cancel_delayed_save(self):
+        if self.save_timer:
+            self.root.after_cancel(self.save_timer)
+            self.save_timer = None
+
+    def _remember_geometry(self):
+        if self.collapsed:
+            return False
+        geometry = self.root.geometry()
+        if self.data.get('geom') == geometry:
+            return False
+        self.data['geom'] = geometry
+        return True
+
+    def _prepare_final_save(self):
+        # The delayed edit already has a revision. Let the controller queue or
+        # flush it once, together with any newer expanded window geometry.
+        self._cancel_delayed_save()
+        if not runtime.NO_SAVE and not self.application.library_wiped and self._remember_geometry():
+            self.application.mark_changed()
 
     def note(self, message):
         if runtime.NO_SAVE:

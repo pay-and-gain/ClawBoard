@@ -85,6 +85,20 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(archive.read('data.json'), self.raw)
         self.assertEqual(inspected.sha256, hashlib.sha256(self.archive.read_bytes()).hexdigest())
 
+    def test_package_stores_image_bytes_and_deflates_json(self):
+        with zipfile.ZipFile(self.archive) as archive:
+            for name in ('data.json', 'manifest.json'):
+                self.assertEqual(archive.getinfo(name).compress_type, zipfile.ZIP_DEFLATED)
+            image = archive.getinfo('images/shared.png')
+            self.assertEqual(image.compress_type, zipfile.ZIP_STORED)
+            self.assertEqual(image.compress_size, image.file_size)
+        staging = self.root / 'staging'
+        package = F.read_package(self.archive, staging=staging,
+                                 expected_sha256=self.preview.sha256)
+        self.assertEqual(package.data, self.raw)
+        self.assertEqual((staging / 'images/shared.png').read_bytes(),
+                         (self.images / 'shared.png').read_bytes())
+
     def test_restore_json_last_preserves_unrelated_files_and_complete_before_backup(self):
         replaced = []
         original_replace = os.replace

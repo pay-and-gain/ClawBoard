@@ -25,6 +25,9 @@ from clawboard.timefmt import match_ignore
 from clawboard.trash import TRASH_VERSION, TrashService, TrashError, image_references, trash_items
 
 
+_TRASH_EXPIRY_INTERVAL = 600
+
+
 def _clear_temporary_reveals(data):
     """Reset display choices on a newly loaded library or detached save snapshot."""
     phrases = (item for group in data['groups'] for item in group['items'])
@@ -90,6 +93,8 @@ class ApplicationController:
         self._confirmed_gc = set()
         self._readonly_notified = False
         self._trash_notified = False
+        self._next_trash_expiry = None
+        self._submitted_save = (-1, 0)
         self.data_revision = 0
         self.library_wiped = False
 
@@ -307,12 +312,10 @@ class ApplicationController:
     def _confirm_saved(self, revision, *, schedule=True):
         if self.no_save() or self.store.recovery_required:
             return
-        referenced = {item.get('image_path') for item in self.data.get('clip', [])}
-        for group in self.data.get('groups', []):
-            referenced.update(item.get('image_path') for item in group.get('items', []))
-        referenced.update(image_references(self.data))
-        for saved in tuple(self._pending_gc):
-            if saved <= revision:
+        eligible = [saved for saved in self._pending_gc if saved <= revision]
+        if eligible:
+            referenced = image_references(self.data)
+            for saved in eligible:
                 self._confirmed_gc.update(self._pending_gc.pop(saved) - referenced)
         if schedule:
             self._pump_cleanup()
@@ -356,13 +359,33 @@ class ApplicationController:
         if self.closed:
             return None
         self.mark_changed()
-        if self.no_save():
+        return self._submit_save()
+
+    def _submit_save(self):
+        self.dispatcher.assert_owner()
+        if self.closed or self.no_save():
             return None
         if self.store.recovery_required:
             if not self._readonly_notified:
                 self._readonly_notified = True
                 self._report_error(RecoveryRequiredError('数据处于只读保护，自动保存已停止；请先恢复备份。'))
             return None
+        data_revision, revision = self._submitted_save
+        if data_revision == self.data_revision and not self.saves._needs_retry(revision):
+            return revision
+        self._expire_trash_for_save()
+        revision = self.saves.request(self.data)
+        self._submitted_save = self.data_revision, revision
+        if self._unassigned_gc:
+            self._pending_gc.setdefault(revision, set()).update(self._unassigned_gc)
+            self._unassigned_gc.clear()
+        return revision
+
+    def _expire_trash_for_save(self):
+        now = monotonic()
+        if self._next_trash_expiry is not None and now < self._next_trash_expiry:
+            return
+        self._next_trash_expiry = now + _TRASH_EXPIRY_INTERVAL
         try:
             expired = self.trash.expire()
         except TrashError:
@@ -372,11 +395,6 @@ class ApplicationController:
                 self._report_error(TrashError('回收站格式需要检查，已保留原数据且暂停到期清理。'))
         else:
             self.queue_image_cleanup(item.get('image_path') for item in expired)
-        revision = self.saves.request(self.data)
-        if self._unassigned_gc:
-            self._pending_gc.setdefault(revision, set()).update(self._unassigned_gc)
-            self._unassigned_gc.clear()
-        return revision
 
     def flush(self, timeout=5):
         return self.saves.flush(timeout)
@@ -413,6 +431,7 @@ class ApplicationController:
         self._confirmed_gc.clear()
         self._cleanup_images.clear()
         self._readonly_notified = self._trash_notified = False
+        self._next_trash_expiry = None
         with self._image_lock:
             self._uncommitted_images.clear()
         self.store.recovery_required = False
@@ -434,11 +453,14 @@ class ApplicationController:
         self.dispatcher.assert_owner()
         if self.closed:
             return
-        # A failed final save must leave the whole controller usable. Retrying
-        # close requests a fresh snapshot instead of rethrowing a stale failure.
+        # The accepted snapshot can already be written or still in flight.
+        # A previous failed write must be retried before the controller closes.
+        expected_revision = None
         if not self.library_wiped and not self.no_save() and not self.store.recovery_required:
-            self.request_save()
+            expected_revision = self._submit_save()
         saved_revision = self.saves.flush(timeout=5)
+        if expected_revision is not None and saved_revision < expected_revision:
+            raise StorageError('退出前的数据快照未写入。')
         self._confirm_saved(saved_revision, schedule=False)
         self.saves.close(flush=True, timeout=5)
         self._closing.set()

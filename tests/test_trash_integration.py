@@ -12,6 +12,7 @@ from clawboard.application import ApplicationController
 from clawboard.backups import BackupService, BackupError
 from clawboard.media import ImageStore
 from clawboard.models import default_data
+from clawboard.recycle_adapter import RecycleMixin
 from clawboard.storage import JsonStore
 from clawboard.trash import TrashService
 
@@ -82,15 +83,40 @@ class TrashIntegrationTests(unittest.TestCase):
     def test_automatic_expiry_is_saved_before_collecting_images(self):
         name = self.seed()
         entry = self.app.trash.move(['image'])[0]
-        self.app.request_save()
-        self.app.flush()
-        self.settle()
-        self.app.trash.clock = lambda: entry['deleted_at'] + 30 * 86400 * 1000
-        self.app.request_save()
-        self.app.flush()
-        self.settle()
+        with patch('clawboard.application.monotonic', side_effect=[0, 600]):
+            self.app.request_save()
+            self.app.flush()
+            self.settle()
+            self.app.trash.clock = lambda: entry['deleted_at'] + 30 * 86400 * 1000
+            self.app.request_save()
+            self.app.flush()
+            self.settle()
         self.assertEqual(self.app.trash.entries(), [])
         self.assertFalse((self.images.directory / name).exists())
+
+    def test_save_expiry_is_throttled_but_explicit_recycle_expiry_is_immediate(self):
+        panel = RecycleMixin()
+        panel.application = self.app
+        with (patch('clawboard.application.monotonic', side_effect=[20, 21, 619, 620]),
+              patch.object(self.app.trash, 'expire', return_value=[]) as expire):
+            self.app.request_save()
+            expire.assert_called_once_with()
+            self.app.request_save()
+            self.app.request_save()
+            expire.assert_called_once_with()
+            panel.recycle_expire()
+            self.assertEqual(expire.call_count, 2)
+            self.app.request_save()
+            self.assertEqual(expire.call_count, 3)
+        self.app.flush()
+
+    def test_save_confirmation_skips_image_reference_scan_without_cleanup(self):
+        with patch('clawboard.application.image_references') as references:
+            self.app.request_save()
+            self.app.flush()
+            self.settle()
+            self.app.close()
+        references.assert_not_called()
 
     def test_no_save_never_expires_or_removes_a_persisted_recycled_image(self):
         name = self.seed()

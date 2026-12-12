@@ -93,6 +93,28 @@ class BridgeTests(unittest.TestCase):
         self.assertTrue(self.bridge._capture_event)
         self.assertEqual(self.events, [])
 
+    def test_pump_slows_only_when_hidden_and_idle(self):
+        def delay():
+            self.bridge._pump()
+            return self.scheduled.pop(self.bridge._pump_id)[0]
+
+        self.app.hidden = True
+        self.assertEqual(delay(), 240)
+        self.app._paste_tasks = SimpleNamespace(pending=True)
+        self.assertEqual(delay(), 20)
+        self.app._paste_tasks.pending = False
+        self.app.hotkey_fallback = True
+        self.assertEqual(delay(), 80)
+        self.app.hotkey_fallback = False
+        self.app.hidden = False
+        self.assertEqual(delay(), 80)
+
+    def test_dispatched_close_does_not_reschedule_the_pump(self):
+        self.bridge.application.dispatcher.post(self.bridge.close)
+        self.bridge._pump()
+        self.assertTrue(self.bridge.application.closed)
+        self.assertEqual(self.scheduled, {})
+
     def test_own_write_does_not_acknowledge_a_subsequent_external_copy(self):
         self.runtime.LAST_WRITE_SEQ = 2
         self.sequence = 3

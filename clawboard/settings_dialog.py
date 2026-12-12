@@ -10,6 +10,7 @@ from clawboard import config, runtime, update
 from clawboard.config import (APP_NAME, APP_VER, BASE_DIR, DATA_FILE, DEFAULT_SETTINGS,
                               FONT, FONT_B, FONT_SM, UI_SCALE_LEVELS)
 from clawboard.theme import T, set_theme
+from clawboard.popup_menu import new_popup_menu
 from clawboard.win32 import get_autostart, set_autostart
 from clawboard.widgets import dark_top, safe_release
 from clawboard.exports import write_payload, new_export_path
@@ -383,8 +384,7 @@ class SettingsWindow:
             self.app.tip('关闭按钮现在会%s' % ('隐藏到托盘' if value == 'hide' else '直接退出'))
 
         def menu():
-            m = tk.Menu(self.win, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                        activebackground=T['card_h'], activeforeground=T['fg'], font=self.font(FONT), relief='flat')
+            m = new_popup_menu(self.win, font=self.font(FONT))
             m.add_command(label='隐藏到托盘（继续后台监听）', command=lambda: setv('hide'))
             m.add_command(label='直接退出程序', command=lambda: setv('quit'))
             m.tk_popup(lb.winfo_rootx(), lb.winfo_rooty() + lb.winfo_height())
@@ -534,9 +534,7 @@ class SettingsWindow:
         self.row_label(r, '全局唤起热键')
 
     def hk_menu(self, anchor):
-        m = tk.Menu(self.win, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=self.font(FONT), relief='flat')
+        m = new_popup_menu(self.win, font=self.font(FONT))
         for label, val in self.HKS:
             m.add_command(label=label, command=lambda v=val: self.set_hk(v))
         m.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
@@ -602,8 +600,7 @@ class SettingsWindow:
             self.app.tip('背景已更换' if color else '已恢复主题默认背景')
 
         def menu():
-            m = tk.Menu(self.win, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                        activebackground=T['card_h'], activeforeground=T['fg'], font=self.font(FONT), relief='flat')
+            m = new_popup_menu(self.win, font=self.font(FONT))
             for name, color in self.BG_CHOICES:
                 m.add_command(label=name, command=lambda c=color: pick(c))
             m.tk_popup(lb.winfo_rootx(), lb.winfo_rooty() + lb.winfo_height())
