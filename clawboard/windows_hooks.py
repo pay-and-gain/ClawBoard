@@ -102,7 +102,9 @@ def start_keyboard_hook(on_char, on_backspace, on_reset=None):
                             elif vk == VK_BACK:
                                 on_backspace()
                             else:
-                                shift = bool(u32.GetKeyState(VK_SHIFT) & 0x8000)
+                                # For character events, Shift was processed by
+                                # an earlier event. The hook's queue may lag.
+                                shift = bool(u32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
                                 caps = bool(u32.GetKeyState(VK_CAPITAL) & 0x0001)
                                 char = vk_to_char(vk, shift, caps)
                                 if char:

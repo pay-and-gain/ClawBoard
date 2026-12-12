@@ -9,13 +9,14 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import query
-from clawboard.history import HistoryService
+from clawboard.history import HistoryService, prepare_text
 from clawboard.models import default_data
-from clawboard.search import SearchService
+from clawboard.search import SearchService, search_snapshot
 from clawboard.viewmodels import ViewProjection
 
 
@@ -75,7 +76,7 @@ class ExitPortsTests(unittest.TestCase):
         app = system()
         app.note = lambda text: events.append('note')
         app.tip = lambda text: events.append('tip')
-        app.save = lambda: events.append('save')
+        app.save = lambda *, passive: events.append(('save', passive))
         app.hw = SimpleNamespace(unreg_hotkey=lambda: events.append('unregister'),
                                  tray_del=lambda: events.append('delete-tray'),
                                  stop=lambda: events.append('stop-window-thread'))
@@ -85,7 +86,7 @@ class ExitPortsTests(unittest.TestCase):
             raise OSError('synthetic disk failure')
         app.bridge = SimpleNamespace(close=fail_close)
         app.quit_app()
-        self.assertIn('save', events)
+        self.assertIn(('save', True), events)
         self.assertIn('tip', events)
         for forbidden in ('stop-hook', 'unregister', 'delete-tray', 'stop-window-thread', 'destroy'):
             self.assertNotIn(forbidden, events)
@@ -97,15 +98,33 @@ class ExitPortsTests(unittest.TestCase):
         app = system()
         app.note = lambda text: None
         app.tip = lambda text: self.fail('successful quit should not report failure')
-        app.save = lambda: events.append('save')
+        app.save = lambda *, passive: events.append(('save', passive))
         app.bridge = SimpleNamespace(close=lambda: events.append('bridge-close'))
         app.hw = SimpleNamespace(unreg_hotkey=lambda: events.append('unregister'),
                                  tray_del=lambda: events.append('delete-tray'),
                                  stop=lambda: events.append('stop-window-thread'))
         app.root = SimpleNamespace(destroy=lambda: events.append('destroy'))
         app.quit_app()
-        self.assertEqual(events, ['save', 'bridge-close', 'stop-hook', 'unregister',
+        self.assertEqual(events, [('save', True), 'bridge-close', 'stop-hook', 'unregister',
                                   'delete-tray', 'stop-window-thread', 'destroy'])
+
+    def test_wiped_library_does_not_schedule_a_save_when_quitting(self):
+        data = adapter_class('clawboard/data_adapter.py', 'DataMixin',
+                             {'normalize_item': lambda *args: None,
+                              'normalize_data': lambda *args: None,
+                              'runtime': SimpleNamespace(NO_SAVE=True)})
+        system = adapter_class('clawboard/system.py', 'SystemMixin',
+                               {'stop_keyboard_hook': Mock()})
+        app = type('WipedApp', (data, system), {})()
+        app.application = SimpleNamespace(library_wiped=True, mark_changed=Mock())
+        app.save_timer, app.collapsed = None, True
+        app.root = SimpleNamespace(destroy=Mock())
+        app.note = Mock()
+        app.bridge = SimpleNamespace(close=Mock())
+        app.quit_app()
+        app.application.mark_changed.assert_not_called()
+        app.bridge.close.assert_called_once_with()
+        app.root.destroy.assert_called_once_with()
 
     def test_final_application_save_failure_does_not_close_paste_or_cancel_pump(self):
         events = []
@@ -126,6 +145,31 @@ class ExitPortsTests(unittest.TestCase):
         self.assertEqual(bridge._pump_id, 'pump')
 
 
+class SourcePortsTests(unittest.TestCase):
+    def test_data_adapter_uses_the_top_level_handle_for_ingest_and_late_source(self):
+        tasks = ManualTasks()
+        data = default_data()
+        root = SimpleNamespace(winfo_id=lambda: self.fail('adapter used the child HWND'))
+        own = Mock(return_value=210)
+        source = Mock(side_effect=[('unknown', None), ('editor', 92)])
+        data_type = adapter_class('clawboard/data_adapter.py', 'DataMixin', {
+            'normalize_item': Mock(), 'normalize_data': Mock(), 'top_hwnd': own,
+            'capture_source': source, 'prepare_text': prepare_text,
+            'time': SimpleNamespace(sleep=lambda seconds: None)})
+        app = data_type()
+        app.root, app.data, app.st, app.tab = root, data, data['settings'], 'clip'
+        app.application = SimpleNamespace(history=HistoryService(data), tasks=tasks)
+        app.save, app.render, app._purge_image_files = Mock(), Mock(), Mock()
+        self.assertTrue(app.ingest('synthetic note', manual=True))
+        self.assertEqual(data['clip'][0]['source_app'], 'unknown')
+        self.assertEqual(own.call_count, 2)
+        own.assert_called_with(root)
+        tasks.complete()
+        self.assertEqual(own.call_count, 2, 'late worker must use the captured wrapper')
+        self.assertEqual(data['clip'][0]['source_app'], 'editor')
+        self.assertEqual([call.args for call in source.call_args_list], [(210,), (210,)])
+
+
 class UiStatePortsTests(unittest.TestCase):
     def setUp(self):
         self.query = ['alpha']
@@ -135,7 +179,8 @@ class UiStatePortsTests(unittest.TestCase):
         self.samples = [{'id': 'sample-%d' % index, 'text': 'example', 'seq': index}
                         for index in range(1, 7)]
         ui = adapter_class('clawboard/app_ui.py', 'UiMixin',
-                           {'Q': query, 'onboard': SimpleNamespace(sample_items=lambda: deepcopy(self.samples))})
+                           {'Q': query, 'search_snapshot': search_snapshot,
+                            'onboard': SimpleNamespace(sample_items=lambda: deepcopy(self.samples))})
         interaction = adapter_class('clawboard/app_interact.py', 'InteractionMixin')
         combined = type('UiPorts', (ui, interaction), {})
         self.app = combined()
@@ -209,6 +254,46 @@ class UiStatePortsTests(unittest.TestCase):
         self.assertEqual(self.app.vlist.items, [])
         self.tasks.complete(0)
         self.assertEqual([item['id'] for item in self.app.vlist.items], ['c'])
+
+    def test_filter_reuses_projection_and_toggles_live_mask_without_saving(self):
+        record = self.app.data['clip'][0]
+        record.update(text='alpha review@example.invalid', sens=['邮箱'])
+        self.app.st['mask_sensitive'] = True
+        self.app.render()
+        self.tasks.complete()
+        row = self.app.vlist.items[-1]
+        self.assertIs(row._record, record)
+        self.assertNotIn('review@example.invalid', row['disp'])
+        self.query[0] = 'review'
+        with patch.object(self.app._projection, '_derive', wraps=self.app._projection._derive) as derive:
+            self.app.render()
+            self.tasks.complete()
+            row = self.app.vlist.items[0]
+            self.assertIs(row._record, record)
+            self.assertNotIn('review@example.invalid', row['disp'])
+            derive.assert_not_called()
+        revision = self.app.application.data_revision
+        for reveal in (True, False):
+            self.app.toggle_sens(record['id'])
+            self.assertEqual('review@example.invalid' in self.app.vlist.items[0]['disp'], reveal)
+        self.assertEqual(self.app.application.data_revision, revision)
+        self.assertFalse(self.tasks.jobs)
+        self.assertFalse(any(kind == 'save' for kind, _ in self.events))
+
+    def test_filter_detaches_metadata_and_matches_the_right_duplicate_id(self):
+        first, second, _ = self.app.data['clip']
+        first.update(tags=['email'], mask_off=True, unknown={'private': 'irrelevant'})
+        second['id'] = first['id']
+        self.query[0] = 'tag:email'
+        self.app.render()
+        snapshot = self.tasks.jobs[0][1][1]
+        self.assertNotIn('unknown', snapshot[0])
+        self.assertNotIn('mask_off', snapshot[0])
+        first['tags'].clear()
+        self.assertEqual(snapshot[0]['tags'], ['email'])
+        self.tasks.complete()
+        self.assertEqual(len(self.app.vlist.items), 1)
+        self.assertIs(self.app.vlist.items[0]._record, first)
 
     def test_enter_during_debounce_never_pastes_a_previous_query(self):
         self.ready_alpha()

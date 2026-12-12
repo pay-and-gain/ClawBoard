@@ -4,11 +4,13 @@ The controller owns services and mutable history. It knows neither Tk nor Win32;
 the shell injects clipboard readers and drains owner-thread events. Workers may
 decode data and perform file I/O, but only the owner thread commits a record.
 """
+from concurrent.futures import wait
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import chain
 import struct
 from threading import Event, Lock
+from time import monotonic
 
 from clawboard.classify import crop_items, length_filtered
 from clawboard.config import MAX_TEXT
@@ -17,7 +19,7 @@ from clawboard.history import HistoryService, prepare_text
 from clawboard.image import dib_to_png
 from clawboard.search import SearchService
 from clawboard.services import ClipboardService, SaveService
-from clawboard.storage import RecoveryRequiredError
+from clawboard.storage import RecoveryRequiredError, StorageError, wipe_library_files
 from clawboard.tasks import WorkerTasks
 from clawboard.timefmt import match_ignore
 from clawboard.trash import TRASH_VERSION, TrashService, TrashError, image_references, trash_items
@@ -76,18 +78,20 @@ class ApplicationController:
                                  on_error=lambda revision, error: self._report_error(error))
         self.clipboard = None
         self._capture_busy = False
+        self._capture_future = None
         self._capture_generation = 0
         self._closing = Event()
         self._image_lock = Lock()
         self._uncommitted_images = set()
         self._cleanup_images = set()
-        self._cleanup_inflight = set()
+        self._cleanup_inflight = {}
         self._unassigned_gc = set()
         self._pending_gc = {}
         self._confirmed_gc = set()
         self._readonly_notified = False
         self._trash_notified = False
         self.data_revision = 0
+        self.library_wiped = False
 
     @property
     def closed(self):
@@ -104,6 +108,7 @@ class ApplicationController:
 
     def mark_changed(self):
         self.dispatcher.assert_owner()
+        self.library_wiped = False
         self.data_revision += 1
         return self.data_revision
 
@@ -142,6 +147,7 @@ class ApplicationController:
             on_error=lambda error: self._capture_failed(error, clipboard, generation))
         if future is None:
             return False
+        self._capture_future = future
         self._capture_busy = True
         return True
 
@@ -201,6 +207,7 @@ class ApplicationController:
     def _finish_capture(self, result, clipboard, generation, quiet):
         self.dispatcher.assert_owner()
         self._capture_busy = False
+        self._capture_future = None
         snapshot = result.snapshot
         valid = (not self.closed and clipboard is self.clipboard
                  and generation == self._capture_generation
@@ -253,6 +260,7 @@ class ApplicationController:
 
     def _capture_failed(self, error, clipboard, generation):
         self._capture_busy = False
+        self._capture_future = None
         seq = clipboard.inflight_sequence
         if seq is not None:
             clipboard.complete(seq, success=False)
@@ -265,7 +273,9 @@ class ApplicationController:
         if not name:
             return
         with self._image_lock:
-            self._uncommitted_images.discard(name)
+            if name not in self._uncommitted_images:
+                return
+            self._uncommitted_images.remove(name)
         self._cleanup_images.add(name)
         self._pump_cleanup()
 
@@ -308,13 +318,16 @@ class ApplicationController:
             self._pump_cleanup()
 
     def _cleanup_finished(self, names, protected, removed):
-        self._cleanup_inflight.difference_update(names)
+        for name in names:
+            self._cleanup_inflight.pop(name, None)
         queue = self._confirmed_gc if protected else self._cleanup_images
         queue.difference_update(removed)
 
     def _cleanup_failed(self, names, error):
-        self._cleanup_inflight.difference_update(names)
-        self._report_error(error)
+        for name in names:
+            self._cleanup_inflight.pop(name, None)
+        if not self.library_wiped:
+            self._report_error(error)
 
     def _pump_cleanup(self):
         if self.closed:
@@ -322,7 +335,7 @@ class ApplicationController:
         for queue, protected in ((self._cleanup_images, False), (self._confirmed_gc, True)):
             if protected and (self.no_save() or self.store.recovery_required):
                 continue
-            names = tuple(queue - self._cleanup_inflight)
+            names = tuple(queue - self._cleanup_inflight.keys())
             if not names:
                 continue
             future = self.tasks.submit(self._remove_images, names, protected,
@@ -330,7 +343,7 @@ class ApplicationController:
                     self._cleanup_finished(names, guarded, removed),
                 on_error=lambda error, names=names: self._cleanup_failed(names, error))
             if future is not None:
-                self._cleanup_inflight.update(names)
+                self._cleanup_inflight.update((name, future) for name in names)
 
     def _write_snapshot(self, data):
         if self.no_save():
@@ -368,6 +381,46 @@ class ApplicationController:
     def flush(self, timeout=5):
         return self.saves.flush(timeout)
 
+    def wipe_library(self):
+        """Invalidate captures and finish accepted writes before deleting files."""
+        self.dispatcher.assert_owner()
+        if self.closed or self.no_save():
+            raise StorageError('当前模式不能清理资料。')
+        settings = self.data['settings']
+        was_listening = settings['listen']
+        settings['listen'] = False
+        self.invalidate_clipboard()
+        try:
+            deadline = monotonic() + 5
+            self.flush()
+            image_jobs = set(self._cleanup_inflight.values())
+            if self._capture_future is not None:
+                image_jobs.add(self._capture_future)
+            if wait(image_jobs, timeout=max(0, deadline - monotonic())).not_done:
+                raise TimeoutError('图片读写尚未处理完毕。')
+            removed, failures = wipe_library_files(
+                self.store.path, self.image_store.directory, image_references(self.data))
+        except OSError:
+            settings['listen'] = was_listening
+            raise
+
+        self.data.update(clip=[], groups=[{'name': '默认', 'items': []}],
+                         gi=0, search_history=[], geom=None)
+        self.data.pop('trash', None)
+        self.search.clear()
+        self._unassigned_gc.clear()
+        self._pending_gc.clear()
+        self._confirmed_gc.clear()
+        self._cleanup_images.clear()
+        self._readonly_notified = self._trash_notified = False
+        with self._image_lock:
+            self._uncommitted_images.clear()
+        self.store.recovery_required = False
+        self.store.migration_pending = False
+        self.mark_changed()
+        self.library_wiped = True
+        return removed, failures
+
     def drain(self, limit=64):
         count = self.dispatcher.drain(limit)
         self._pump_cleanup()
@@ -383,7 +436,7 @@ class ApplicationController:
             return
         # A failed final save must leave the whole controller usable. Retrying
         # close requests a fresh snapshot instead of rethrowing a stale failure.
-        if not self.no_save() and not self.store.recovery_required:
+        if not self.library_wiped and not self.no_save() and not self.store.recovery_required:
             self.request_save()
         saved_revision = self.saves.flush(timeout=5)
         self._confirm_saved(saved_revision, schedule=False)
@@ -391,6 +444,7 @@ class ApplicationController:
         self._closing.set()
         self._capture_generation += 1
         self._capture_busy = False
+        self._capture_future = None
         self.tasks.shutdown(wait=False)
         with self._image_lock:
             orphaned = tuple(self._uncommitted_images | self._cleanup_images)

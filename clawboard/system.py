@@ -95,7 +95,7 @@ class SystemMixin:
         def done(ver):
             try:
                 self.st['update_checked_at'] = now_ms()
-                self.save(True)
+                self.save(True, passive=True)
             except Exception:
                 pass
             update.LATEST = ver
@@ -229,7 +229,7 @@ class SystemMixin:
         self.hotkey_fallback = (not used)
         if used and used != want:
             self.st['hotkey'] = used
-            self.save(True)
+            self.save(True, passive=True)
             self.note('热键 %s 被占用，自动改用 %s' % (want, used))
             self.tip('热键被占用，已改用 %s' % used.upper())
         elif not used:
@@ -488,7 +488,7 @@ class SystemMixin:
     def quit_app(self):
         # 记一条：事后才能区分「用户正常退出」和「进程被外部杀掉」（后者不会留下任何痕迹）
         self.note('用户触发退出（托盘 / Ctrl+Q / 设置里的退出按钮）')
-        self.save()
+        self.save(passive=True)
         workbench = getattr(self, '_workbench_window', None)
         if workbench is not None and workbench.win.winfo_exists():
             workbench.close()

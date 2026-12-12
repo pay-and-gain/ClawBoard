@@ -171,13 +171,10 @@ class SettingsWindow:
                 commit()
 
     def save_and_close(self):
-        self._commit_inputs()
-        self.app.save(True)
         self.close()
+        self.app.save(True, passive=True)
 
     def save_and_quit(self):
-        self._commit_inputs()
-        self.app.save(True)
         self.close()
         self.app.quit_app()
 
@@ -302,58 +299,45 @@ class SettingsWindow:
             if runtime.NO_SAVE:
                 self.app.tip('自测模式不会删除文件或改动开机自启')
                 return
-            application = self.app.application
-            was_listening = bool(self.app.st.get('listen'))
-            self.app.st['listen'] = False
-            application.invalidate_clipboard()
-            self._export_cancel.set()
-            application.tasks.invalidate(self._export_key)
-            timer = getattr(self.app, 'save_timer', None)
+            app = self.app
+            timer = getattr(app, 'save_timer', None)
             if timer:
-                self.app.root.after_cancel(timer)
-                self.app.save_timer = None
+                app.root.after_cancel(timer)
+                app.save_timer = None
             try:
-                # A previously accepted writer must finish before deletion;
-                # otherwise that old snapshot could recreate private history.
-                application.flush(timeout=5)
-            except Exception:
-                self.app.st['listen'] = was_listening
+                removed, failures = app.application.wipe_library()
+            except OSError:
                 if timer:
-                    self.app.save(True)
-                self.app.tip('清理已取消：待保存任务尚未完成，请稍后重试')
+                    app.save(True, passive=True)
+                app.tip('清理未开始，请检查数据目录和待保存任务后重试')
                 return
-            # 1) 关闭开机自启（清 HKCU\...\Run\ClawBoard）
+            self._export_cancel.set()
+            app.application.tasks.invalidate(self._export_key)
             try:
-                set_autostart(False)
-            except Exception:
-                pass
-            # 2) 清空内存里的数据
-            self.app.data['clip'] = []
-            self.app.data['groups'] = [{'name': '默认', 'items': []}]
-            self.app.data['gi'] = 0
-            self.app.data['search_history'] = []
-            self.app.data.pop('trash', None)
-            self.app.data['geom'] = None
-            application.search.clear()
-            application.mark_changed()
-            # 3) 删除数据文件与全部备份轮转
-            removed = 0
-            for p in (DATA_FILE, DATA_FILE + '.bak', DATA_FILE + '.bak.1',
-                      DATA_FILE + '.bak.2', DATA_FILE + '.tmp'):
-                try:
-                    if os.path.exists(p):
-                        os.remove(p)
-                        removed += 1
-                except Exception:
-                    pass
-            if not os.path.exists(DATA_FILE):
-                application.store.recovery_required = False
-                application.store.migration_pending = False
-            try:
-                self.app.render()
-            except Exception:
-                pass
-            self.app.tip('已彻底清理：删除 %d 个数据文件，已关闭开机自启' % removed)
+                autostart_disabled = set_autostart(False) and not get_autostart()[0]
+            except OSError:
+                autostart_disabled = False
+            self._paint_autostart()
+            listen = self._switches.get('listen')
+            if listen is not None:
+                self._paint_switch(listen, False)
+            app.close_preview()
+            app._projection.clear()
+            app._thumbnail_cache.clear()
+            app.search.set('')
+            if hasattr(app, '_trigger_engine'):
+                app._refresh_triggers()
+            app.render()
+            if failures or not autostart_disabled:
+                reasons = []
+                if failures:
+                    reasons.append('%d 个文件或目录未删除' % failures)
+                if not autostart_disabled:
+                    reasons.append('开机自启未关闭')
+                message = '清理未全部完成：' + '，'.join(reasons)
+            else:
+                message = '已彻底清理：删除 %d 个文件，已关闭开机自启' % removed
+            app.tip(message)
 
         self.app.confirm(
             '确定要彻底清理吗？此操作不可撤销：\n\n'
@@ -410,16 +394,19 @@ class SettingsWindow:
         self.row_label(r, '点标题栏关闭按钮时')
         paint()
 
+    @staticmethod
+    def _paint_switch(button, on):
+        button.configure(text='开' if on else '关',
+                         fg=T.get('on_acc', '#fff') if on else T['fg2'],
+                         bg=T['acc'] if on else T['card'])
+
     def row_switch(self, master, text, key, after=None):
         r = tk.Frame(master, bg=T['bg'])
         r.pack(fill='x', pady=5)
         st = self.app.st
 
         def paint():
-            on = bool(st.get(key))
-            lb.configure(text='开' if on else '关',
-                         fg=T.get('on_acc', '#fff') if on else T['fg2'],
-                         bg=T['acc'] if on else T['card'])
+            self._paint_switch(lb, bool(st.get(key)))
 
         def toggle():
             if key == 'listen':
@@ -658,14 +645,12 @@ class SettingsWindow:
         self._inputs[key] = entry
         return entry
 
+    def _paint_autostart(self):
+        self._paint_switch(self._autostart_switch, get_autostart()[0])
+
     def row_autostart_switch(self, master):
         r = tk.Frame(master, bg=T['bg'])
         r.pack(fill='x', pady=5)
-
-        def paint():
-            on, _ = get_autostart()
-            lb.configure(text='开' if on else '关', fg=T.get('on_acc', '#fff') if on else T['fg2'],
-                         bg=T['acc'] if on else T['card'])
 
         def toggle():
             if runtime.NO_SAVE:
@@ -673,14 +658,14 @@ class SettingsWindow:
                 return
             on, _ = get_autostart()
             success = set_autostart(not on)
-            paint()
+            self._paint_autostart()
             self.app.tip(('开机自启已开启' if not on else '开机自启已关闭')
                          if success else '开机自启设置失败（注册表不可写）')
 
-        lb = self.button(r, toggle, text='', width=5, font=self.font(FONT_B), pady=3)
-        lb.pack(side='right')
+        self._autostart_switch = self.button(r, toggle, text='', width=5, font=self.font(FONT_B), pady=3)
+        self._autostart_switch.pack(side='right')
         self.row_label(r, '开机自启（当前用户）')
-        paint()
+        self._paint_autostart()
         self.button(master, self.open_startup, text='打开启动快捷方式文件夹',
                     fg=T['fg2'], font=self.font(FONT_SM), padx=6, pady=4).pack(anchor='w', pady=(0, 6))
 

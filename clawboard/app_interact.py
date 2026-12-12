@@ -161,20 +161,27 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
         it = items[i]
         kind = self.tab
         text = it['text']
+        is_image = it.get('content_type') == 'image'
         m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
                     activebackground=T['card_h'], activeforeground=T['fg'],
                     font=FONT, relief='flat')
-        m.add_command(label='复制', command=lambda: self.write_clip(self.trim_for_paste(text)))
-        m.add_command(label='粘贴到上一窗口', command=lambda: self.paste(text, True, it['id']))
-        m.add_command(label='粘贴为纯文本', command=lambda: self.paste_plain(it))
-        m.add_separator()
-        if kind == 'clip':
-            m.add_command(label='＋ 存为常用语', command=lambda: self.save_as_phrase(text))
+        if is_image:
+            m.add_command(label='复制', command=lambda: self.copy_image(it))
         else:
-            m.add_command(label='✎ 编辑内容', command=lambda: self.edit_phrase(it['id']))
+            m.add_command(label='复制', command=lambda: self.write_clip(self.trim_for_paste(text)))
+        m.add_command(label='粘贴到上一窗口', command=lambda: self.paste(text, True, it['id']))
+        if not is_image:
+            m.add_command(label='粘贴为纯文本', command=lambda: self.paste_plain(it))
+        m.add_separator()
+        if kind == 'clip' and not is_image:
+            m.add_command(label='＋ 存为常用语', command=lambda: self.save_as_phrase(text))
+        elif kind == 'phrase':
+            if not is_image:
+                m.add_command(label='✎ 编辑内容', command=lambda: self.edit_phrase(it['id']))
             m.add_command(label='🏷 命名', command=lambda: self.rename_phrase(it['id']))
-        m.add_command(label='拆 拆词', command=lambda: self.split_words(text))
-        m.add_command(label='🔧 文本变换', command=self.open_transform)
+        if not is_image:
+            m.add_command(label='拆 拆词', command=lambda: self.split_words(text))
+            m.add_command(label='🔧 文本变换', command=self.open_transform)
         m.add_command(label='★ 收藏' if not it.get('fav') else '☆ 取消收藏',
                       command=lambda: self.toggle_fav(it['id']))
         m.add_command(label='📌 固定' if not it.get('pinned') else '📌 取消固定',
@@ -184,7 +191,7 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
                       command=lambda: (self.vlist.multi.add(it['id']),
                                        self.vlist.update_view(),
                                        self.tip('已选 %d 条' % len(self.vlist.multi))))
-        if it.get('sens') or it.get('mask_off'):
+        if not is_image and (it.get('sens') or it.get('mask_off')):
             m.add_command(label='👁 切换原文/打码', command=lambda: self.toggle_sens(it['id']))
         m.add_separator()
         m.add_command(label='✕ 删除', command=lambda: self.del_item(it['id'], kind))
@@ -249,6 +256,8 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
                on_ok=lambda v: None, ok_text='关闭').show(460, 380)
 
     def toggle_sens(self, cid):
+        # Projected search rows read the live flag. No save or search revision
+        # is needed for a display choice that only lasts until exit.
         pool = self.data['clip'] if self.tab == 'clip' else self.cur_group()['items']
         for x in pool:
             if x['id'] == cid:

@@ -282,14 +282,19 @@ class PasteMixin:
             return self.paste_image(item, force)
         return self._queue_paste(text=text or '', force=force, cid=cid)
 
-    def paste_image(self, item, force=False):
+    def copy_image(self, item):
+        return self.paste_image(item, copy_only=True)
+
+    def paste_image(self, item, force=False, *, copy_only=False):
         name = item.get('image_path')
         if not name:
             self.tip('图片文件已丢失')
             return False
-        return self._queue_paste(image_name=name, force=force, cid=item.get('id'))
+        cid = None if copy_only else item.get('id')
+        return self._queue_paste(image_name=name, force=force, cid=cid, copy_only=copy_only)
 
-    def _queue_paste(self, *, text='', image_name=None, force=False, cid=None, plain=False):
+    def _queue_paste(self, *, text='', image_name=None, force=False, cid=None,
+                     plain=False, copy_only=False):
         self.application.dispatcher.assert_owner()
         guard = getattr(self, 'ensure_current_results', None)
         if guard and not guard():
@@ -298,8 +303,8 @@ class PasteMixin:
         if self._paste_cancelled.is_set():
             return False
         self._paste_token += 1
-        should_paste = bool((self.st.get('autopaste') or force) and not self.hidden)
-        target = int(self.prev_hwnd or 0)
+        should_paste = bool(not copy_only and (self.st.get('autopaste') or force) and not self.hidden)
+        target = int(self.prev_hwnd or 0) if should_paste else 0
         request = PasteRequest(self._paste_token, text, image_name, cid, target,
                                should_paste, should_paste and self._panel_overlaps(target),
                                plain, bool(self.st.get('trim_paste', True)))

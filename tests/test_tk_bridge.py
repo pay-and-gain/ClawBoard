@@ -24,6 +24,7 @@ class BridgeTests(unittest.TestCase):
         self.sequence = 1
         self.policy = []
         self.runtime = SimpleNamespace(NO_SAVE=True, LAST_SEQ=1, LAST_WRITE_SEQ=None)
+        owner = threading.get_ident()
         self.scheduled = {}
         def after(delay, callback):
             token = str(len(self.scheduled) + 1)
@@ -43,10 +44,15 @@ class BridgeTests(unittest.TestCase):
         def read(sequence, **policy):
             self.policy.append(policy)
             return CaptureResult('captured', ClipboardSnapshot(sequence, 'text', text='synthetic note'))
+        def top_hwnd(window):
+            self.assertEqual(threading.get_ident(), owner)
+            self.assertIs(window, root)
+            return 200 + window.winfo_id()
         namespace = {'os': os, 'runtime': self.runtime,
             'sound': SimpleNamespace(play_copy=lambda: None),
             'ApplicationController': ApplicationController, 'ImageStore': ImageStore,
-            'BASE_DIR': self.temp.name, 'clip_seq': lambda: self.sequence, 'read_snapshot': read}
+            'BASE_DIR': self.temp.name, 'clip_seq': lambda: self.sequence,
+            'read_snapshot': read, 'top_hwnd': top_hwnd}
         tree = ast.parse((ROOT / 'clawboard/tk_bridge.py').read_text(encoding='utf-8'))
         tree.body = [node for node in tree.body if isinstance(node, ast.ClassDef)]
         exec(compile(tree, 'tk_bridge.py', 'exec'), namespace)
@@ -72,7 +78,7 @@ class BridgeTests(unittest.TestCase):
         self.app.st['record_title'] = True
         self.assertTrue(self.bridge.request_capture())
         self.settle()
-        self.assertEqual(self.policy, [{'private': False, 'own_hwnd': 10, 'include_title': True}])
+        self.assertEqual(self.policy, [{'private': False, 'own_hwnd': 210, 'include_title': True}])
         self.assertEqual(self.app.data['clip'][0]['text'], 'synthetic note')
         self.assertIn('render', self.events)
         self.assertEqual(self.runtime.LAST_SEQ, 2)

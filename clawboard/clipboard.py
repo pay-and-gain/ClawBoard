@@ -219,7 +219,8 @@ def looks_like_file_list(text):
     粘贴时用它把「路径文字」还原成「真正的文件」—— 好处是**数据格式完全不用动**：
     老版本（包括共用一个数据文件的 C 版）读到的仍然只是普通文本，互不影响。
 
-    判定刻意从严：行数有上限、每行必须是绝对路径、且必须真实存在。
+    判定刻意从严：行数有上限、每行必须是本地盘符绝对路径、且必须真实存在。
+    路径校验先于磁盘探测，避免复制 UNC 文本触发网络访问。
     普通多行文本（日志、代码、清单）几乎不可能整段满足，所以不会误判。
     """
     if not text:
@@ -228,13 +229,9 @@ def looks_like_file_list(text):
     lines = [ln for ln in lines if ln]
     if not lines or len(lines) > _MAX_FILE_LINES:
         return False
-    for ln in lines:
-        is_drive = len(ln) > 2 and ln[1] == ':' and ln[0].isalpha()   # C:\...
-        if not is_drive and not ln.startswith('\\\\'):                # \\server\share
-            return False
-        if not os.path.exists(ln):
-            return False
-    return True
+    if not all(re.match(r'^[A-Za-z]:[\\/]', line) for line in lines):
+        return False
+    return all(os.path.exists(line) for line in lines)
 
 
 def clip_write(text):

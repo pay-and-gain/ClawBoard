@@ -228,7 +228,7 @@ class ImportWindow(BackupWindow):
         for entry in self._rows:
             row = self._row_status.get(entry.key)
             status = row.status if row else 'blocked'
-            body = self._masked(entry.item.get('text', '')[:632])[:120]
+            body = self._masked(entry.item.get('text', ''))[:120]
             body = body.replace('\r', ' ').replace('\n', '  ') or '（空内容）'
             location = '历史' if entry.section == 'clip' else '常用语 · ' + self._masked(entry.group_name)[:60]
             self.listbox.insert('end', '%s | %s | %s' % (

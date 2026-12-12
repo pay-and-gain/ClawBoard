@@ -117,8 +117,19 @@ begin
       DeleteFile(ExpandConstant('{app}\ClawBoard数据.json'));
     if FileExists(ExpandConstant('{app}\ClawBoard数据.json.bak')) then
       DeleteFile(ExpandConstant('{app}\ClawBoard数据.json.bak'));
+    if FileExists(ExpandConstant('{app}\ClawBoard数据.json.bak.1')) then
+      DeleteFile(ExpandConstant('{app}\ClawBoard数据.json.bak.1'));
+    if FileExists(ExpandConstant('{app}\ClawBoard数据.json.bak.2')) then
+      DeleteFile(ExpandConstant('{app}\ClawBoard数据.json.bak.2'));
     if FileExists(ExpandConstant('{app}\crash.log')) then
       DeleteFile(ExpandConstant('{app}\crash.log'));
+
+    DataDir := ExpandConstant('{app}\images');
+    if DirExists(DataDir) then
+      DelTree(DataDir, True, True, True);
+    DataDir := ExpandConstant('{app}\.restore-jobs');
+    if DirExists(DataDir) then
+      DelTree(DataDir, True, True, True);
 
     { 万一被 UAC 重定向过，VirtualStore 里也会有一份 }
     DataDir := ExpandConstant('{localappdata}\VirtualStore\Program Files\{#MyAppName}');

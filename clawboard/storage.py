@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import tempfile
 import threading
 import time
@@ -24,6 +25,73 @@ class StorageError(OSError):
 
 class RecoveryRequiredError(StorageError):
     """原数据不可读取，显式恢复前禁止自动覆盖。"""
+
+
+def _plain_entry(path, expected_mode):
+    try:
+        entry = path.lstat()
+    except FileNotFoundError:
+        return False
+    if (not expected_mode(entry.st_mode)
+            or getattr(entry, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise StorageError('清理位置不是普通文件或目录，或包含链接。')
+    return True
+
+
+def _plain_directory(path):
+    # lstat on a child alone would still follow a junction in an ancestor.
+    return all(_plain_entry(part, stat.S_ISDIR) for part in (*reversed(path.parents), path))
+
+
+def wipe_library_files(data_file, images_dir, image_names):
+    """Remove the managed library and its images, keeping independent ZIPs."""
+    data_file, images_dir = Path(data_file), Path(images_dir)
+    if any('..' in path.parts or not path.name for path in (data_file, images_dir)):
+        raise StorageError('清理位置超出当前资料目录。')
+    data_file, images_dir = data_file.absolute(), images_dir.absolute()
+    root = data_file.parent
+    if (images_dir.parent != root or images_dir == data_file
+            or str(root).replace('\\', '/').startswith('//')):
+        raise StorageError('清理位置超出当前资料目录。')
+    if not _plain_directory(root):
+        return 0, 0
+
+    files = [data_file.with_name(data_file.name + ext)
+             for ext in ('.bak', '.bak.1', '.bak.2', '.tmp')]
+    # JsonStore gives atomic-save temporary files a unique suffix.
+    files.extend(path for path in root.iterdir()
+                 if path.name.startswith('.' + data_file.name + '.') and path.suffix == '.tmp')
+    if _plain_entry(images_dir, stat.S_ISDIR):
+        files.extend(path for path in images_dir.iterdir()
+                     if path.suffix.lower() != '.zip'
+                     and (path.suffix.lower() == '.png' or path.name.startswith('.capture-')
+                          or path.name in image_names))
+    for path in (data_file, *files):
+        _plain_entry(path, stat.S_ISREG)
+
+    def remove(path):
+        if not _plain_directory(path.parent) or not _plain_entry(path, stat.S_ISREG):
+            return 0
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            return 0
+        return 1
+
+    # Remove the database first so a failure here cannot leave saved records
+    # pointing to images that this operation already removed.
+    removed, failures = remove(data_file), 0
+    for path in files:
+        try:
+            removed += remove(path)
+        except OSError:
+            failures += 1
+    try:
+        if _plain_directory(images_dir) and not any(images_dir.iterdir()):
+            images_dir.rmdir()
+    except OSError:
+        failures += 1
+    return removed, failures
 
 
 @dataclass(frozen=True)

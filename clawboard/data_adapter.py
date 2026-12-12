@@ -9,7 +9,7 @@ from clawboard.models import normalize_item, normalize_data
 from clawboard.storage import JsonStore
 from clawboard.classify import length_filtered
 from clawboard.timefmt import match_ignore
-from clawboard.win32 import capture_source, window_title_of
+from clawboard.win32 import capture_source, top_hwnd, window_title_of
 
 
 class DataMixin:
@@ -38,10 +38,14 @@ class DataMixin:
             self.note('保存失败：%s' % error)
             return False
 
-    def save(self, later=False):
+    def save(self, later=False, *, passive=False):
         # Debounce scheduling belongs to this UI adapter; the writer never sees Tk.
-        if hasattr(self, 'application'):
-            self.application.mark_changed()
+        application = getattr(self, 'application', None)
+        if application is not None:
+            # Hiding or exiting a wiped library should not start a fresh one.
+            if passive and getattr(application, 'library_wiped', False):
+                return
+            application.mark_changed()
         if runtime.NO_SAVE:
             return
 
@@ -83,7 +87,7 @@ class DataMixin:
         Live clipboard capture prepares text in workers through ApplicationController.
         Existing scripts and dialog callbacks retain their immediate commit contract.
         """
-        source, hwnd = capture_source(self.root.winfo_id(), delay_retry=False)
+        source, hwnd = capture_source(top_hwnd(self.root), delay_retry=False)
         title = (window_title_of(hwnd) if hwnd and
                  (self.st['record_title'] or self.st.get('ignore_titles')) else None)
         if not manual:
@@ -115,8 +119,8 @@ class DataMixin:
         return True
 
     def _late_source(self, item_id):
-        # Capture the handle on the UI thread. Workers must never call winfo_id.
-        own = self.root.winfo_id()
+        # Resolve Tk's top-level wrapper on the UI thread.
+        own = top_hwnd(self.root)
         def read():
             time.sleep(0.05)
             return capture_source(own, delay_retry=False)

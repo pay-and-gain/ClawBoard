@@ -555,7 +555,7 @@ class GeometryMixin(DpiMixin):
     def hide(self):
         """关闭按钮 / Esc：默认隐藏到托盘并气泡告知，也可在设置里改成直接退出"""
         self.close_preview()         # 角落预览跟着一起收
-        self.save()
+        self.save(passive=True)
         self.set_num_hint(False)     # 面板藏起来时，Ctrl 的 KeyRelease 可能收不到
         if self.st.get('close_action') == 'quit':
             self.quit_app()

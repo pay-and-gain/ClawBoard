@@ -6,6 +6,7 @@ from clawboard.application import ApplicationController
 from clawboard.clipboard import clip_seq
 from clawboard.config import BASE_DIR
 from clawboard.media import ImageStore
+from clawboard.windows_geometry import top_hwnd
 from clawboard.win32_snapshot import read_snapshot
 
 
@@ -22,7 +23,7 @@ class TkApplicationBridge:
             app.data, app._store, ImageStore(os.path.join(BASE_DIR, 'images')),
             no_save=lambda: runtime.NO_SAVE,
             on_capture=self._captured, on_error=self._error)
-        own = self.root.winfo_id()
+        own = top_hwnd(self.root)
         self._capture_policy = (True, False)
 
         def snapshot(sequence):

@@ -72,6 +72,17 @@ class PackagingTests(unittest.TestCase):
                          r'if\s+UninstallSilent\s+then\s+Exit\s*;')
         self.assertNotRegex(uninstall['body'], r'\b(?:DelTree|DeleteFile)\s*\(')
 
+    def test_opt_in_uninstall_covers_migration_backups_images_and_jobs_under_app(self):
+        code = (ROOT / 'packaging/installer.iss').read_text(encoding='utf-8').split('[Code]', 1)[1]
+        opted_in = code.split('if not WipeData then', 1)[1]
+        for suffix in ('.1', '.2'):
+            self.assertIn("DeleteFile(ExpandConstant('{app}\\ClawBoard数据.json.bak"
+                          + suffix + "'));", opted_in)
+        for directory in ('images', '.restore-jobs'):
+            self.assertIn("DataDir := ExpandConstant('{app}\\" + directory + "');\n"
+                          "    if DirExists(DataDir) then\n"
+                          "      DelTree(DataDir, True, True, True);", opted_in)
+
     def test_installer_allows_noicons_to_skip_start_menu_shortcuts(self):
         source = (ROOT / 'packaging/installer.iss').read_text(encoding='utf-8')
         setup = source.split('[Setup]', 1)[1].split('[Languages]', 1)[0]

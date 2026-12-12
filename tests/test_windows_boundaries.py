@@ -138,6 +138,29 @@ class WindowsBoundaryTests(unittest.TestCase):
         self.assertIs(self.w.u32, api.u32)
         self.assertIs(self.w.shell32, self.w.sh32)
         self.assertIs(self.w.MUTEX, self.w.windows_system.MUTEX)
+
+    def test_capture_source_excludes_the_main_window_and_other_own_windows(self):
+        self.win.k32.GetCurrentProcessId.impl = lambda: 101
+        def window_thread(hwnd, pid):
+            if hwnd == 14:
+                return 0
+            pid._obj.value = 101 if hwnd in (11, 12) else 202
+            return 99
+        self.win.u32.GetWindowThreadProcessId.impl = window_thread
+
+        # 10 is the Tk wrapper, 11 its child, and 12 a separate owned dialog.
+        with patch.object(self.w.windows_system, 'proc_name_of', return_value='editor') as proc:
+            for hwnd in (10, 11, 12, 14):
+                with self.subTest(hwnd=hwnd):
+                    self.win.u32.GetForegroundWindow.impl = lambda: hwnd
+                    self.assertEqual(self.w.capture_source(10, delay_retry=False), ('unknown', None))
+            proc.assert_not_called()
+            windows = iter((12, 13))
+            self.win.u32.GetForegroundWindow.impl = lambda: next(windows)
+            with patch.object(self.w.windows_system.time, 'sleep') as sleep:
+                self.assertEqual(self.w.capture_source(10), ('editor', 13))
+                sleep.assert_called_once_with(0.05)
+            proc.assert_called_once_with(13)
         for name in ('_pid_integrity', '_focus_class_name', '_kbd', '_INPUTUNION', '_dwm', '_hook'):
             self.assertTrue(hasattr(self.w, name), name)
 

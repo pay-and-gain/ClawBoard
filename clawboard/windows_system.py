@@ -8,6 +8,7 @@ import winreg
 from ctypes import wintypes
 
 from clawboard.config import APP_NAME, BASE_DIR
+from clawboard.windows_focus import window_is_current_process
 from clawboard.windows_geometry import top_hwnd
 
 from clawboard.windows_api import (
@@ -107,7 +108,7 @@ def capture_source(self_hwnd, delay_retry=True):
     """抓取当前前台进程名。竞态：抓到自己/空 → 延迟 50ms 重试一次"""
     for attempt in range(2):
         hwnd = u32.GetForegroundWindow()
-        if hwnd and hwnd != self_hwnd:
+        if hwnd and hwnd != self_hwnd and window_is_current_process(hwnd) is False:
             name = proc_name_of(hwnd)
             if name != 'unknown':
                 return name, hwnd

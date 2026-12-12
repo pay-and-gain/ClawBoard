@@ -175,6 +175,14 @@ class ImportDialogTests(unittest.TestCase):
         self.assertIn('138******78', self.dialog.preview_text.value)
         self.assertNotIn('13812345678', self.dialog.listbox.rows[2])
 
+    def test_list_masks_email_with_at_sign_beyond_the_preview_boundary(self):
+        text = 'private-local-part' * 60 + '@example.invalid'
+        self.entries[0].item['text'] = text
+        self.ready()
+        self.assertNotIn('private-local-part', self.dialog.listbox.rows[0])
+        self.assertIn('pri****', self.dialog.listbox.rows[0])
+        self.assertEqual(self.entries[0].item['text'], text)
+
     def test_full_preview_keeps_long_body_and_is_read_only(self):
         self.entries[0].item['text'] = 'synthetic-' * 4000
         self.ready()

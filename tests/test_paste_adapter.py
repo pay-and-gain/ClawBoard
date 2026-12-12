@@ -13,6 +13,7 @@ from clawboard import runtime
 from clawboard.classify import preview, human_size
 from clawboard.dispatch import EventDispatcher
 from clawboard.history import HistoryService
+from clawboard.image import dib_to_png, png_to_dib
 from clawboard.paste_adapter import PasteBackend, PasteMixin, PasteRequest
 from clawboard.privacy import display_text
 from clawboard.timefmt import full_time
@@ -234,6 +235,59 @@ def method(name, parent='InteractionMixin', **namespace):
     compiled = ast.Module(body=[function], type_ignores=[])
     exec(compile(ast.fix_missing_locations(compiled), '<interaction-regression>', 'exec'), namespace)
     return namespace[name]
+
+
+class ImageMenuTests(unittest.TestCase):
+    def menu(self, app, item):
+        commands = {}
+        widget = types.SimpleNamespace(
+            add_command=lambda *, label, command: commands.update({label: command}),
+            add_separator=lambda: None, tk_popup=lambda x, y: None)
+        show = method('on_menu_item', tk=types.SimpleNamespace(Menu=lambda *a, **k: widget),
+                      T=dict(panel='', fg='', card_h=''), FONT=())
+        app.tab, app.vlist.items = 'clip', [item]
+        show(app, types.SimpleNamespace(x_root=0, y_root=0), 0)
+        return commands
+
+    def test_image_copy_menu_writes_dib_without_target_input_or_text_actions(self):
+        from struct import pack, unpack_from
+        pixels = bytes((10, 20, 30, 255))
+        dib = pack('<IiiHHIIiiII', 40, 1, 1, 1, 32, 0, len(pixels), 0, 0, 0, 0) + pixels
+        png, _, _ = dib_to_png(dib)
+        writes = []
+        def unexpected(*args, **kwargs):
+            self.fail('image copy must not paste or write text')
+        app = FakeApp(backend(read_image=lambda name: png, decode_image=png_to_dib,
+                              write_image=lambda payload: writes.append(payload) or True,
+                              write_text=unexpected, activate=unexpected, send_keys=unexpected,
+                              message=unexpected, can_message=unexpected))
+        app.write_clip = app._panel_overlaps = unexpected
+        item = dict(id='image', text='[图片]', content_type='image', image_path='sample.png')
+        app.data['clip'] = [item]
+        try:
+            commands = self.menu(app, item)
+            self.assertIn('粘贴到上一窗口', commands)
+            for text in ('粘贴为纯文本', '存为常用语', '拆词', '文本变换'):
+                self.assertFalse(any(text in label for label in commands), text)
+            self.assertTrue(commands['复制']())
+            app.wait()
+            self.assertEqual(len(writes), 1)
+            self.assertEqual(unpack_from('<ii', writes[0], 4), (1, 1))
+            self.assertEqual(writes[0][-4:], pixels)
+            self.assertEqual(app.events, [('ack', 5)])
+        finally:
+            app.close_paste()
+
+    def test_text_copy_menu_keeps_original_actions(self):
+        app = FakeApp(backend())
+        copies = []
+        app.write_clip = copies.append
+        app.open_transform = lambda: None
+        commands = self.menu(app, {'id': 'a', 'text': ' one '})
+        commands['复制']()
+        self.assertEqual(copies, ['one'])
+        for text in ('粘贴为纯文本', '存为常用语', '拆词', '文本变换'):
+            self.assertTrue(any(text in label for label in commands), text)
 
 
 class PassivePrivacyTests(unittest.TestCase):

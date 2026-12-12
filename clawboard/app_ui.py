@@ -22,6 +22,7 @@ from clawboard import update
 from clawboard.ui_controls import UIActionButton
 from clawboard.ui_icons import get_icon
 from clawboard.query_presets import TYPE_FILTERS, clear_visual_filters, has_favorite, set_filter
+from clawboard.search import search_snapshot
 
 import query as Q          # F3 查询解析器（独立模块，可单测）
 
@@ -445,7 +446,9 @@ class UiMixin:
                 key = (q, self.tab, self.data.get('gi'), application.data_revision)
                 cached = getattr(self, '_filter_result', None)
                 if cached and cached[0] == key:
-                    pool, condition = cached[1]
+                    matched_keys, condition = cached[1]
+                    pool = [pool[index] for match_id, index in matched_keys
+                            if index < len(pool) and pool[index]['id'] == match_id]
                 else:
                     if getattr(self, '_filter_pending', None) != key:
                         self._start_filter(key, pool)
@@ -464,8 +467,7 @@ class UiMixin:
 
 
     def _start_filter(self, key, pool):
-        from copy import deepcopy
-        snapshot = deepcopy(pool)
+        snapshot = search_snapshot(pool)
         self._filter_pending = key
         def accept(result):
             if self._filter_pending != key:
@@ -477,11 +479,13 @@ class UiMixin:
                 self._filter_result = (key, result)
             self.render()
         def failed(error):
+            if self._filter_pending != key:
+                return
             self._filter_pending = None
             self.note('搜索失败：' + type(error).__name__)
             self.tip('搜索未完成，请缩小范围后重试')
-        submitted = self.application.tasks.submit(self.application.search.match, key[0], snapshot,
-                                                key='filter', on_result=accept, on_error=failed)
+        submitted = self.application.tasks.submit(self.application.search.match_keys, key[0], snapshot,
+                                                  key='filter', on_result=accept, on_error=failed)
         if submitted is None:
             self._filter_pending = None
             self.root.after(150, self.render)
