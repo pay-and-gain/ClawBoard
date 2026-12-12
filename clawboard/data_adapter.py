@@ -9,7 +9,7 @@ from clawboard.models import normalize_item, normalize_data
 from clawboard.storage import JsonStore
 from clawboard.classify import length_filtered
 from clawboard.timefmt import match_ignore
-from clawboard.win32 import capture_source, window_title_of
+from clawboard.win32 import capture_source, top_hwnd, window_title_of
 
 
 class DataMixin:
@@ -38,26 +38,49 @@ class DataMixin:
             self.note('保存失败：%s' % error)
             return False
 
-    def save(self, later=False):
+    def save(self, later=False, *, passive=False):
         # Debounce scheduling belongs to this UI adapter; the writer never sees Tk.
-        if hasattr(self, 'application'):
-            self.application.mark_changed()
+        application = getattr(self, 'application', None)
+        if application is not None:
+            # Hiding a wiped library should not start a fresh one.
+            if passive and getattr(application, 'library_wiped', False):
+                return
+            application.mark_changed()
         if runtime.NO_SAVE:
             return
 
         def request():
             self.save_timer = None
-            if not self.collapsed:
-                self.data['geom'] = self.root.geometry()
-            self.application.request_save()
+            if self._remember_geometry():
+                self.application.mark_changed()
+            self.application._submit_save()
 
-        if self.save_timer:
-            self.root.after_cancel(self.save_timer)
-            self.save_timer = None
+        self._cancel_delayed_save()
         if later:
             self.save_timer = self.root.after(300, request)
         else:
             request()
+
+    def _cancel_delayed_save(self):
+        if self.save_timer:
+            self.root.after_cancel(self.save_timer)
+            self.save_timer = None
+
+    def _remember_geometry(self):
+        if self.collapsed:
+            return False
+        geometry = self.root.geometry()
+        if self.data.get('geom') == geometry:
+            return False
+        self.data['geom'] = geometry
+        return True
+
+    def _prepare_final_save(self):
+        # The delayed edit already has a revision. Let the controller queue or
+        # flush it once, together with any newer expanded window geometry.
+        self._cancel_delayed_save()
+        if not runtime.NO_SAVE and not self.application.library_wiped and self._remember_geometry():
+            self.application.mark_changed()
 
     def note(self, message):
         if runtime.NO_SAVE:
@@ -83,7 +106,7 @@ class DataMixin:
         Live clipboard capture prepares text in workers through ApplicationController.
         Existing scripts and dialog callbacks retain their immediate commit contract.
         """
-        source, hwnd = capture_source(self.root.winfo_id(), delay_retry=False)
+        source, hwnd = capture_source(top_hwnd(self.root), delay_retry=False)
         title = (window_title_of(hwnd) if hwnd and
                  (self.st['record_title'] or self.st.get('ignore_titles')) else None)
         if not manual:
@@ -115,8 +138,8 @@ class DataMixin:
         return True
 
     def _late_source(self, item_id):
-        # Capture the handle on the UI thread. Workers must never call winfo_id.
-        own = self.root.winfo_id()
+        # Resolve Tk's top-level wrapper on the UI thread.
+        own = top_hwnd(self.root)
         def read():
             time.sleep(0.05)
             return capture_source(own, delay_retry=False)

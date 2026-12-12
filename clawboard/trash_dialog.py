@@ -1,22 +1,22 @@
 """Recycle-bin UI: preview first, mutate only through the application adapter."""
-import ctypes
 from datetime import datetime
-import math
-import os
 import tkinter as tk
 from tkinter import messagebox
-import tkinter.font as tkfont
 
-from clawboard import config, runtime
+from clawboard import runtime
 from clawboard.config import FONT, FONT_B, FONT_SM
 from clawboard.privacy import display_text
 from clawboard.theme import T
 from clawboard.trash import TrashError
 from clawboard.widgets import ScrollFrame
+from clawboard.scaled_dialog import ScrolledDialogMixin
 
 
-class TrashWindow:
+class TrashWindow(ScrolledDialogMixin):
     """A read-only preview never pastes or changes the selected record."""
+
+    _initial_size = (620, 700)
+    _minimum_size = (320, 360)
 
     PREVIEW_LIMIT = 16384
 
@@ -32,8 +32,7 @@ class TrashWindow:
         self._build()
         self._fit(initial=True)
         self._metrics = self._remember_metrics(self.win)
-        self._scale_binding = app.root.bind(
-            '<<ClawBoardUIScaleChanged>>', lambda _: self._schedule('dpi', self._sync_scale), add='+')
+        self._watch_scale()
         self.win.bind('<Configure>', self._configured, add='+')
         self.win.bind('<Destroy>', self._destroyed, add='+')
         self.win.bind('<Escape>', lambda _: self.close())
@@ -41,18 +40,7 @@ class TrashWindow:
         self.refresh()
         if not runtime.NO_SAVE:
             self.expire()
-        self._schedule('dpi', self._sync_scale)
-
-    def _px(self, value):
-        return max(1, round(value * self._scale))
-
-    def _font(self, template):
-        key = tuple(template)
-        if key not in self._fonts:
-            font = tkfont.Font(self.win, font=template)
-            font.configure(size=-self._px(abs(template[1]) * 96 / 72))
-            self._fonts[key] = font
-        return self._fonts[key]
+        self._schedule_scale()
 
     def _button(self, parent, text, command, primary=False):
         button = tk.Button(parent, text=text, command=command, font=self._font(FONT),
@@ -290,86 +278,6 @@ class TrashWindow:
     def expire(self):
         self._perform(self.app.recycle_expire, '已检查保留期限。')
 
-    def _bind_focus_reveal(self, parent):
-        for widget in parent.winfo_children():
-            widget.bind('<FocusIn>', self._reveal_focused, add='+')
-            self._bind_focus_reveal(widget)
-
-    def _reveal_focused(self, event):
-        canvas = self.body.canvas
-        canvas.update_idletasks()
-        extent = canvas.bbox('all')
-        if not extent:
-            return
-        top = canvas.canvasy(0)
-        y = event.widget.winfo_rooty() - canvas.winfo_rooty() + top
-        bottom = y + event.widget.winfo_height()
-        desired = y - self._px(6) if y < top else bottom - canvas.winfo_height() + self._px(6)
-        if y < top or bottom > top + canvas.winfo_height():
-            step = max(1, int(canvas.cget('yscrollincrement')))
-            desired = (math.floor(desired / step) if desired < top else math.ceil(desired / step)) * step
-            canvas.yview_moveto(max(0, desired) / max(1, extent[3]))
-
-    def _window_scale(self, window=None):
-        try:
-            from clawboard.windows_system import dpi_scale
-            return dpi_scale(window or self.win) * config.UI_SCALE
-        except (ImportError, AttributeError, tk.TclError):
-            return config.DPI_SCALE * config.UI_SCALE
-
-    def _area(self, initial=False):
-        target = self.app.root if initial else self.win
-        try:
-            from clawboard.windows_api import MONITORINFO, MONITOR_DEFAULTTONEAREST, u32
-            from clawboard.windows_geometry import top_hwnd
-            info = MONITORINFO()
-            info.cbSize = ctypes.sizeof(info)
-            monitor = u32.MonitorFromWindow(top_hwnd(target), MONITOR_DEFAULTTONEAREST)
-            if u32.GetMonitorInfoW(monitor, ctypes.byref(info)):
-                r = info.rcWork
-                return r.left, r.top, r.right, r.bottom
-        except (ImportError, AttributeError, OSError):
-            pass
-        return 0, 0, target.winfo_screenwidth(), target.winfo_screenheight()
-
-    def _fit(self, initial=False, ratio=1):
-        self.win.update_idletasks()
-        left, top, right, bottom = self._area(initial)
-        margin = self._px(8)
-        edge = max(0, self.win.winfo_rootx() - self.win.winfo_x())
-        extra_w = edge * 2
-        extra_h = max(0, self.win.winfo_rooty() - self.win.winfo_y()) + edge
-        aw, ah = max(1, right - left - margin * 2 - extra_w), max(1, bottom - top - margin * 2 - extra_h)
-        minimum_w, minimum_h = min(aw, self._px(320)), min(ah, self._px(360))
-        width = min(aw, max(minimum_w, self._px(620) if initial else round(self.win.winfo_width() * ratio)))
-        height = min(ah, max(minimum_h, self._px(700) if initial else round(self.win.winfo_height() * ratio)))
-        x = self.app.root.winfo_rootx() + self._px(18) if initial else self.win.winfo_x()
-        y = self.app.root.winfo_rooty() + self._px(18) if initial else self.win.winfo_y()
-        x = max(left + margin, min(x, right - width - extra_w - margin))
-        y = max(top + margin, min(y, bottom - height - extra_h - margin))
-        self.win.minsize(1, 1)
-        self.win.geometry('%dx%d%+d%+d' % (width, height, x, y))
-        self.win.minsize(minimum_w, minimum_h)
-
-    def _remember_metrics(self, parent):
-        result = []
-        for widget in parent.winfo_children():
-            options = {}
-            for key in ('padx', 'pady', 'highlightthickness', 'yscrollincrement'):
-                if key in widget.keys():
-                    options[key] = float(widget.cget(key)) / self._scale
-            if isinstance(widget, tk.Canvas) and 'width' in widget.keys():
-                options['width'] = float(widget.cget('width')) / self._scale
-            spacing = {}
-            if widget.winfo_manager() == 'pack':
-                for key in ('padx', 'pady', 'ipadx', 'ipady'):
-                    value = widget.pack_info().get(key, 0)
-                    values = value if isinstance(value, (tuple, list)) else self.win.tk.splitlist(str(value))
-                    spacing[key] = tuple(float(part) / self._scale for part in values)
-            result.append((widget, options, spacing))
-            result.extend(self._remember_metrics(widget))
-        return result
-
     def _schedule(self, key, callback, delay=120):
         previous = self._jobs.pop(key, None)
         if previous:
@@ -383,30 +291,10 @@ class TrashWindow:
 
     def _configured(self, event):
         if event.widget is self.win and not self._closed:
-            self._schedule('dpi', self._sync_scale)
+            self._schedule_scale()
 
-    def _sync_scale(self):
-        if os.name == 'nt':
-            from clawboard.windows_api import u32
-            if u32.GetAsyncKeyState(1) & 0x8000:
-                self._schedule('dpi', self._sync_scale)
-                return
-        new_scale = self._window_scale()
-        if abs(new_scale - self._scale) < .001:
-            return
-        ratio, self._scale = new_scale / self._scale, new_scale
-        scroll = self.body.canvas.yview()[0]
-        for template, font in self._fonts.items():
-            font.configure(size=-self._px(abs(template[1]) * 96 / 72))
-        for widget, options, spacing in self._metrics:
-            widget.configure(**{key: round(value * new_scale) for key, value in options.items()})
-            if spacing:
-                widget.pack_configure(**{key: tuple(round(value * new_scale) for value in values)
-                                         for key, values in spacing.items()})
-        self._fit(ratio=ratio)
-        self.win.update_idletasks()
-        self.body._on_inner()
-        self.body.canvas.yview_moveto(scroll)
+    def _schedule_scale(self):
+        self._schedule('dpi', self._sync_scale)
 
     def _dispose(self):
         if self._closed:
@@ -418,11 +306,7 @@ class TrashWindow:
             except tk.TclError:
                 pass
         self._jobs.clear()
-        try:
-            self.app.root.unbind('<<ClawBoardUIScaleChanged>>', self._scale_binding)
-        except tk.TclError:
-            pass
-        self._scale_binding = None
+        self._unwatch_scale()
 
     def _destroyed(self, event):
         if event.widget is self.win:

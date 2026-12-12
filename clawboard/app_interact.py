@@ -11,18 +11,17 @@ InteractionMixin：on_click_item / on_menu_item / on_hover_item / toggle_fav / s
              on_search_return / search_menu / clear_history / select_all_visible /
              open_query_help / current_target_text / open_transform / open_export。
 """
-import tkinter as tk
+from tkinter import messagebox
 
 from clawboard import runtime
-from clawboard.config import FONT
-from clawboard.theme import T
-from clawboard.runtime import uid
+from clawboard.history import prepare_phrase
 from clawboard.classify import human_size, preview
 from clawboard.privacy import display_text
 from clawboard.paste_adapter import PasteMixin
 from clawboard.recycle_adapter import RecycleMixin
 from clawboard.timefmt import full_time, rel_time
 from clawboard.clipboard import clip_read
+from clawboard.popup_menu import new_popup_menu
 from clawboard.widgets import (Dialog, SplitDialog, CopyToast, ContentPreview,
                                ImagePreview)
 from clawboard.dialogs import SettingsWindow, TransformWindow, ExportDialog
@@ -33,27 +32,48 @@ import query as Q          # F3 查询解析器（独立模块，可单测）
 
 class PhraseMixin:
     # ---------- 常用语 ----------
+    def _check_phrase_trigger(self, trigger, current=None):
+        if trigger and any(item is not current and isinstance(item.get('trigger'), str)
+                           and item['trigger'].strip() == trigger
+                           for group in self.data['groups'] for item in group['items']):
+            self.tip('触发词已被其他常用语使用，请修改或留空')
+            return False
+        return True
+
+    def _validate_phrase_dialog(self, trigger, dialog, current=None):
+        if self._check_phrase_trigger(trigger.strip(), current):
+            return True
+        messagebox.showwarning('触发词已占用', '该触发词已被其他常用语使用，请修改或留空。',
+                               parent=dialog.win)
+        return False
+
     def add_phrase(self):
         init = clip_read() or ''
 
         def done(v):
             if v and v[2].strip():
                 self.push_phrase(v[0].strip(), v[2], (v[1] or '').strip())
-        Dialog(self.root, '新增常用语',
-               [('名称（可留空）', '', False), ('触发词（可留空）', '', False),
-                ('内容', init, True)], on_ok=done).show(400, 340)
+        dialog = Dialog(self.root, '新增常用语',
+                        [('名称（可留空）', '', False), ('触发词（可留空）', '', False),
+                         ('内容', init, True)], on_ok=done)
+        dialog.validate = lambda values: self._validate_phrase_dialog(values[1], dialog)
+        dialog.show(400, 340)
 
     def save_as_phrase(self, text):
         def done(v):
             if v and v[2].strip():
                 self.push_phrase(v[0].strip(), v[2], (v[1] or '').strip())
-        Dialog(self.root, '存为常用语',
-               [('名称（可留空）', preview(text, 20), False), ('触发词（可留空）', '', False),
-                ('内容', text, True)], on_ok=done).show(400, 340)
+        dialog = Dialog(self.root, '存为常用语',
+                        [('名称（可留空）', preview(text, 20), False), ('触发词（可留空）', '', False),
+                         ('内容', text, True)], on_ok=done)
+        dialog.validate = lambda values: self._validate_phrase_dialog(values[1], dialog)
+        dialog.show(400, 340)
 
     def push_phrase(self, name, text, trigger=''):
-        self.cur_group()['items'].insert(0, {'id': uid(), 'name': name, 'text': text,
-                                             'trigger': trigger})
+        trigger = (trigger or '').strip()
+        if not self._check_phrase_trigger(trigger):
+            return
+        self.cur_group()['items'].insert(0, prepare_phrase(name, text, trigger))
         self.save(True)
         self.tab = 'phrase'
         self.render()
@@ -67,15 +87,20 @@ class PhraseMixin:
 
         def done(v):
             if v and v[0].strip():
+                trigger = (v[1] or '').strip()
+                if not self._check_phrase_trigger(trigger, it):
+                    return
                 self.application.history.replace_text(it, v[0])
-                it['trigger'] = (v[1] or '').strip()
+                it['trigger'] = trigger
                 self.save(True)
                 self.render()
                 if hasattr(self, '_trigger_engine'):
                     self._refresh_triggers()
-        Dialog(self.root, '编辑内容',
-               [('内容', it['text'], True), ('触发词（可留空）', it.get('trigger') or '', False)],
-               on_ok=done).show(400, 280)
+        dialog = Dialog(self.root, '编辑内容',
+                        [('内容', it['text'], True), ('触发词（可留空）', it.get('trigger') or '', False)],
+                        on_ok=done)
+        dialog.validate = lambda values: self._validate_phrase_dialog(values[1], dialog, it)
+        dialog.show(400, 280)
 
     def rename_phrase(self, cid):
         it = self.find(cid, 'phrase')
@@ -161,20 +186,25 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
         it = items[i]
         kind = self.tab
         text = it['text']
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
-        m.add_command(label='复制', command=lambda: self.write_clip(self.trim_for_paste(text)))
-        m.add_command(label='粘贴到上一窗口', command=lambda: self.paste(text, True, it['id']))
-        m.add_command(label='粘贴为纯文本', command=lambda: self.paste_plain(it))
-        m.add_separator()
-        if kind == 'clip':
-            m.add_command(label='＋ 存为常用语', command=lambda: self.save_as_phrase(text))
+        is_image = it.get('content_type') == 'image'
+        m = new_popup_menu(self.root)
+        if is_image:
+            m.add_command(label='复制', command=lambda: self.copy_image(it))
         else:
-            m.add_command(label='✎ 编辑内容', command=lambda: self.edit_phrase(it['id']))
+            m.add_command(label='复制', command=lambda: self.write_clip(self.trim_for_paste(text)))
+        m.add_command(label='粘贴到上一窗口', command=lambda: self.paste(text, True, it['id']))
+        if not is_image:
+            m.add_command(label='粘贴为纯文本', command=lambda: self.paste_plain(it))
+        m.add_separator()
+        if kind == 'clip' and not is_image:
+            m.add_command(label='＋ 存为常用语', command=lambda: self.save_as_phrase(text))
+        elif kind == 'phrase':
+            if not is_image:
+                m.add_command(label='✎ 编辑内容', command=lambda: self.edit_phrase(it['id']))
             m.add_command(label='🏷 命名', command=lambda: self.rename_phrase(it['id']))
-        m.add_command(label='拆 拆词', command=lambda: self.split_words(text))
-        m.add_command(label='🔧 文本变换', command=self.open_transform)
+        if not is_image:
+            m.add_command(label='拆 拆词', command=lambda: self.split_words(text))
+            m.add_command(label='🔧 文本变换', command=self.open_transform)
         m.add_command(label='★ 收藏' if not it.get('fav') else '☆ 取消收藏',
                       command=lambda: self.toggle_fav(it['id']))
         m.add_command(label='📌 固定' if not it.get('pinned') else '📌 取消固定',
@@ -184,7 +214,7 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
                       command=lambda: (self.vlist.multi.add(it['id']),
                                        self.vlist.update_view(),
                                        self.tip('已选 %d 条' % len(self.vlist.multi))))
-        if it.get('sens') or it.get('mask_off'):
+        if not is_image and (it.get('sens') or it.get('mask_off')):
             m.add_command(label='👁 切换原文/打码', command=lambda: self.toggle_sens(it['id']))
         m.add_separator()
         m.add_command(label='✕ 删除', command=lambda: self.del_item(it['id'], kind))
@@ -249,6 +279,8 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
                on_ok=lambda v: None, ok_text='关闭').show(460, 380)
 
     def toggle_sens(self, cid):
+        # Projected search rows read the live flag. No save or search revision
+        # is needed for a display choice that only lasts until exit.
         pool = self.data['clip'] if self.tab == 'clip' else self.cur_group()['items']
         for x in pool:
             if x['id'] == cid:
@@ -383,7 +415,13 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
 
     # ---------- 设置 ----------
     def open_settings(self):
-        SettingsWindow(self)
+        current = getattr(self, '_settings_window', None)
+        if current is not None and current._alive():
+            current.win.deiconify()
+            current.win.lift()
+            current.win.focus_force()
+            return
+        self._settings_window = SettingsWindow(self)
 
     # ---------- 命令面板（Ctrl+Shift+P） ----------
     def open_command_palette(self):
@@ -416,9 +454,7 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
         return 'break'
 
     def search_menu(self, e):
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        m = new_popup_menu(self.root)
         hist = list(self.data.get('search_history') or [])[:10]
         if hist:
             for q in hist:

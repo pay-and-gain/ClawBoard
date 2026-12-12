@@ -3,6 +3,7 @@ import os
 import ctypes
 import tkinter as tk
 from copy import deepcopy
+from itertools import chain
 from clawboard import runtime
 from threading import Event
 from clawboard.config import BASE_DIR, FONT, FONT_B, FONT_SM, scaled
@@ -56,13 +57,14 @@ class ExportDialog:
             r.pack(fill='x', pady=2)
             dot = tk.Label(r, text='○', bg=T['bg'], fg=T['fg2'], font=FONT, cursor='hand2')
             dot.pack(side='left')
-            tk.Label(r, text=label, bg=T['bg'], fg=T['fg'], font=FONT_SM,
-                     cursor='hand2').pack(side='left')
+            description = tk.Label(r, text=label, bg=T['bg'], fg=T['fg'], font=FONT_SM,
+                                   cursor='hand2')
+            description.pack(side='left')
 
             def pick(_, v=v):
                 self.fmt.set(v)
                 self.paint()
-            for w in (dot, r):
+            for w in (dot, description, r):
                 w.bind('<Button-1>', pick)
             r._dot = dot
             r._v = v
@@ -181,8 +183,12 @@ class ExportDialog:
         fmt = self.fmt.get()
         # Capture immutable input before the worker starts. Reading App/Tk from
         # the job would race with a user edit, deletion, or dialog shutdown.
-        raw = [self.app.find_raw_item(item['id']) for item in self.items]
-        raw = deepcopy([item for item in raw if item is not None])
+        data = self.app.data
+        phrases = (item for group in data['groups'] for item in group.get('items', []))
+        by_id = {}
+        for item in chain(data['clip'], phrases):
+            by_id.setdefault(item.get('id'), item)
+        raw = deepcopy([by_id[item['id']] for item in self.items if item['id'] in by_id])
         if not raw:
             self.app.tip('待导出条目已被删除')
             return

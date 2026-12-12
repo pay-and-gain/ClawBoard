@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from clawboard.classify import byte_size, classify, crop_items, detect_content_type
+from clawboard.models import normalize_item
 from clawboard.privacy import scan_sensitive
 from clawboard.tag import detect_tags
 from clawboard.runtime import uid
@@ -36,6 +37,16 @@ def prepare_text(text, hits=None):
     return PreparedText(text, tuple(scan_sensitive(text) if hits is None else hits),
                         detect_content_type(text), classify(text)[0], byte_size(text),
                         tuple(detect_tags(text)), text.count('\n'))
+
+
+def prepare_phrase(name, text, trigger=''):
+    prepared = prepare_text(text)
+    return normalize_item({
+        'id': uid(), 'name': name, 'text': text, 'trigger': trigger,
+        'created_at': now_ms(), 'content_type': prepared.content_type,
+        'content_size': prepared.size, 'kind_auto': prepared.kind,
+        'sens': list(prepared.hits), 'tags': list(prepared.tags),
+    }, 0)
 
 
 class HistoryService:

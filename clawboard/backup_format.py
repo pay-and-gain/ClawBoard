@@ -237,7 +237,10 @@ def write_package(destination, raw, image_paths, *, details=None, safety=False,
                     source = plain_path(source)
                     if not source.is_file() or source.stat().st_size > MAX_IMAGE_BYTES:
                         raise BackupError('图片类型无效或大小超过上限。')
-                    with source.open('rb') as reader, archive.open(member, 'w') as writer:
+                    # PNG already compresses its pixels. Keep the bytes as-is in the ZIP.
+                    image_member = zipfile.ZipInfo(member)
+                    image_member.compress_type = zipfile.ZIP_STORED
+                    with source.open('rb') as reader, archive.open(image_member, 'w') as writer:
                         while True:
                             check_cancel(cancelled)
                             chunk = reader.read(CHUNK_SIZE)

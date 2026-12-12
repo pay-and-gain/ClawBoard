@@ -161,7 +161,7 @@ class EmailPrivacyTests(unittest.TestCase):
                 pass
 
         menu = isolated_method('clawboard/app_interact.py', 'InteractionMixin', 'on_menu_item',
-            tk=SimpleNamespace(Menu=Menu), T=dict(panel='', fg='', card_h=''), FONT=None)
+            new_popup_menu=Menu)
         toggle = isolated_method('clawboard/app_interact.py', 'InteractionMixin', 'toggle_sens')
         app = SimpleNamespace(root=None, tab='clip', data={'clip': [record]},
             vlist=SimpleNamespace(items=[row]), open_transform=lambda: None,

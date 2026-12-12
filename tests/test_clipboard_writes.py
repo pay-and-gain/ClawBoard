@@ -2,11 +2,75 @@
 import ast
 import ctypes
 import os
+import re
+import struct
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from clawboard.classify import classify
+from clawboard.paste_adapter import PasteBackend
+
+
+class FilePathPolicy(unittest.TestCase):
+    def load_function(self, name, **namespace):
+        tree = ast.parse((ROOT / 'clawboard/clipboard.py').read_text(encoding='utf-8'))
+        tree.body = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                     and node.name == name]
+        exec(compile(tree, 'clipboard.py', 'exec'), namespace)
+        return namespace[name]
+
+    def file_list(self, exists):
+        return self.load_function('looks_like_file_list',
+            os=SimpleNamespace(path=SimpleNamespace(exists=exists)), re=re, _MAX_FILE_LINES=50)
+
+    def test_unc_and_nonabsolute_paths_are_rejected_before_disk_probes(self):
+        exists = Mock(side_effect=AssertionError('unexpected path probe'))
+        file_list = self.file_list(exists)
+        for text in (r'\\server\share\item.txt', '//server/share/item.txt',
+                     r'/\server\share\item.txt', r'\\?\UNC\server\share\item.txt',
+                     r'C:relative.txt', r'\rooted.txt', '字:/not-a-drive', '/local/file'):
+            with self.subTest(text=text):
+                self.assertFalse(file_list('C:/valid-file.txt\n' + text))
+        exists.assert_not_called()
+
+    def test_classification_never_probes_unc_paths_including_expanded_home(self):
+        with patch('clawboard.classify.os.path.exists',
+                   side_effect=AssertionError('unexpected path probe')) as exists:
+            for text in (r'\\server\share\item.txt', '//server/share/item.txt:7',
+                         r'/\server\share\item.txt'):
+                with self.subTest(text=text):
+                    self.assertEqual(classify(text), ('text', {}))
+            with patch('clawboard.classify.os.path.expanduser', return_value='//server/share/file'):
+                self.assertEqual(classify('~/file'), ('text', {}))
+            exists.assert_not_called()
+
+    def test_local_paths_keep_cf_hdrop_and_unc_falls_back_to_text(self):
+        paths = [r'C:\fake\中 文.txt', 'D:/other/item.png']
+        exists = Mock(side_effect=lambda path: path in paths)
+        file_list = self.file_list(exists)
+        build = self.load_function('build_hdrop', ctypes=ctypes, struct=struct,
+                                   _DROPFILES_SIZE=20)
+        text_write = Mock(return_value=True)
+        file_writes = []
+        paste = PasteBackend(write_text=text_write, write_files=lambda names: file_writes.append(build(names)) or True,
+                             looks_files=file_list, write_image=None, read_image=None,
+                             decode_image=None, can_message=None, message=None,
+                             activate=None, send_keys=None, sequence=None)
+        self.assertTrue(paste.write('\n '.join(paths)))
+        text_write.assert_not_called()
+        self.assertEqual(len(file_writes), 1)
+        self.assertEqual(file_writes[0][20:].decode('utf-16-le'), '\0'.join(paths) + '\0\0')
+        self.assertFalse(file_list(r'C:\missing.txt'))
+        exists.reset_mock()
+        unc = r'\\server\share\item.txt'
+        self.assertTrue(paste.write(unc))
+        text_write.assert_called_once_with(unc)
+        exists.assert_not_called()
 
 
 class ClipboardWrites(unittest.TestCase):

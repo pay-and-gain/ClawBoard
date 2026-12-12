@@ -83,6 +83,9 @@ RESIZE_ZONE = 6       # 窗口边缘"随意拉伸"热区宽度（px）：鼠标�
 MIN_W, MIN_H = 280, 340   # 面板最小尺寸。再小的话：标题栏 30 + 标签 32 + 工具条 36 一扣，
                           # 留给列表的宽度会被徽章/序号列吃掉，正文只剩几十像素 —— 看起来像"没有内容"
 MAX_TEXT = 200000    # 单条文本入库上限（字符）
+# The codec and native clipboard reader must enforce the same DIB bound.
+MAX_IMAGE_PIXELS = 64_000_000
+MAX_DIB_BYTES = MAX_IMAGE_PIXELS * 4 + 4096
 
 # 保留旧工具的导入兼容。邮箱识别和遮罩已改用 email_match 的线性扫描，不再按此值跳过。
 EMAIL_SCAN_MAXLEN = 10000
@@ -253,7 +256,6 @@ class AppState:
     prev_hwnd: Optional[int] = None
     save_timer: Optional[str] = None
     _need_show: bool = False
-    _tray_menu: bool = False
     hidden: bool = False
     hotkey_ok: bool = False
     hotkey_fallback: bool = False
@@ -272,6 +274,9 @@ class AppState:
     _fx_supported: Optional[tuple] = None  # (圆角是否生效, 毛玻璃是否生效)，启动时探测一次
     _pv_job: Optional[str] = None          # 角落预览的防抖定时器 id
     _preview: Optional[object] = None      # 角落预览浮窗实例
+    _settings_window: Optional[object] = None
+    _tip_job: Optional[str] = None
+    _tip_font: Optional[object] = None
     _dpi_scale: float = 1.0
     _dpi_pending: Optional[float] = None
     _dpi_ready: bool = False              # 首次恢复的 geom 已是物理像素，不再乘一次屏幕比例。
@@ -282,6 +287,6 @@ class AppState:
     # "用户取消置顶 → 进游戏 → 退出游戏被强行改回置顶" 这种把用户意图吃掉的问题。
     _topmost_user: bool = True             # 用户期望的置顶意图（全屏抑制不改它）
     _user_pulled: bool = False             # 用户是否「主动呼出」了面板（热键/托盘/重置位置）；隐藏时清除
-    _fg_fullscreen: bool = False           # 前台窗口当前是否全屏（poll_bg 每轮刷新）
+    _fg_fullscreen: bool = False           # 面板可见时，poll_bg 刷新前台全屏状态
     _topmost_yield: bool = False           # 粘贴「让位」进行中：临时关置顶，粘完由 _restore_topmost 清除
     _topmost_applied: Optional[bool] = None  # 上次真正写进 -topmost 的值（去重，避免每 120ms 空设）

@@ -1,5 +1,6 @@
 """Static build/resource contracts, without requiring PyInstaller at runtime."""
 import ast
+from graphlib import TopologicalSorter
 from pathlib import Path
 import re
 import unittest
@@ -46,6 +47,22 @@ class PackagingTests(unittest.TestCase):
         for path in (ROOT / 'clawboard').glob('*.py'):
             self.assertLessEqual(len(path.read_text(encoding='utf-8').splitlines()), 800, path.name)
 
+    def test_runtime_import_graph_has_no_cycles_including_local_imports(self):
+        modules = {'clawboard.' + path.stem: path for path in (ROOT / 'clawboard').glob('*.py')}
+        modules['clawboard'] = modules.pop('clawboard.__init__')
+        modules.update({name: ROOT / (name + '.py') for name in ('ClawBoard', 'query', 'transform')})
+        graph = {}
+        for name, path in modules.items():
+            dependencies = set()
+            for node in ast.walk(ast.parse(path.read_bytes())):
+                if isinstance(node, ast.ImportFrom) and not node.level:
+                    dependencies.add(node.module)
+                    dependencies.update(node.module + '.' + alias.name for alias in node.names)
+                elif isinstance(node, ast.Import):
+                    dependencies.update(alias.name for alias in node.names)
+            graph[name] = dependencies.intersection(modules) - {name}
+        self.assertEqual(set(TopologicalSorter(graph).static_order()), set(modules))
+
     def test_uninstall_defaults_to_keep_data_and_only_explicit_yes_allows_deletion(self):
         source = (ROOT / 'packaging/installer.iss').read_text(encoding='utf-8')
         code = source.split('[Code]', 1)[1]
@@ -71,6 +88,17 @@ class PackagingTests(unittest.TestCase):
         self.assertRegex(uninstall['body'], r'WipeData\s*:=\s*False\s*;\s*'
                          r'if\s+UninstallSilent\s+then\s+Exit\s*;')
         self.assertNotRegex(uninstall['body'], r'\b(?:DelTree|DeleteFile)\s*\(')
+
+    def test_opt_in_uninstall_covers_migration_backups_images_and_jobs_under_app(self):
+        code = (ROOT / 'packaging/installer.iss').read_text(encoding='utf-8').split('[Code]', 1)[1]
+        opted_in = code.split('if not WipeData then', 1)[1]
+        for suffix in ('.1', '.2'):
+            self.assertIn("DeleteFile(ExpandConstant('{app}\\ClawBoard数据.json.bak"
+                          + suffix + "'));", opted_in)
+        for directory in ('images', '.restore-jobs'):
+            self.assertIn("DataDir := ExpandConstant('{app}\\" + directory + "');\n"
+                          "    if DirExists(DataDir) then\n"
+                          "      DelTree(DataDir, True, True, True);", opted_in)
 
     def test_installer_allows_noicons_to_skip_start_menu_shortcuts(self):
         source = (ROOT / 'packaging/installer.iss').read_text(encoding='utf-8')

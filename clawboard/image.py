@@ -7,11 +7,11 @@ Importing the codecs does not load Tk or any Windows library.
 import struct
 import zlib
 
+from clawboard.config import MAX_DIB_BYTES, MAX_IMAGE_PIXELS
+
 CF_DIB = 8
 GMEM_MOVEABLE = 0x0002
-MAX_IMAGE_PIXELS = 64_000_000
 MAX_IMAGE_DIMENSION = 32768
-MAX_DIB_BYTES = MAX_IMAGE_PIXELS * 4 + 4096
 MAX_PNG_BYTES = MAX_IMAGE_PIXELS * 4 + 8 * 1024 * 1024
 _PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 

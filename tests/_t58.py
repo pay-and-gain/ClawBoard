@@ -57,6 +57,7 @@ def run():
             dict(id='phrase-1', name='Synthetic name', text='Synthetic phrase')])])
         before_data = deepcopy(data)
         settings = dict(config.DEFAULT_SETTINGS)
+        settings['mask_sensitive'] = True
         apply_theme(settings)
         dispatcher = EventDispatcher()
         tasks = WorkerTasks(dispatcher)
@@ -91,6 +92,11 @@ def run():
             assert window._selected == selected_key
             select(4)
             assert 'synthetic-private-value' not in window.preview.get('1.0', 'end-1c')
+            settings['mask_sensitive'] = False
+            window.refresh()
+            pump()
+            assert 'synthetic-private-value' in window.preview.get('1.0', 'end-1c')
+            settings['mask_sensitive'] = True
             select(5)
             assert window._photo and window._photo.width() > 0
             window.meta_button.invoke()

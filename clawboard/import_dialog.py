@@ -46,13 +46,12 @@ class ImportWindow(BackupWindow):
         self._build()
         self._fit(initial=True)
         self._metrics = self._remember_metrics(self.win)
-        self._scale_binding = app.root.bind('<<ClawBoardUIScaleChanged>>',
-            lambda _: self._schedule('dpi', self._sync_scale), add='+')
+        self._watch_scale()
         self.win.bind('<Configure>', self._configured, add='+')
         self.win.bind('<Destroy>', self._destroyed, add='+')
         self.win.bind('<Escape>', lambda _: self.close())
         self.win.protocol('WM_DELETE_WINDOW', self.close)
-        self._schedule('dpi', self._sync_scale)
+        self._schedule_scale()
 
     def _build(self):
         footer = tk.Frame(self.win, bg=T['bg'])
@@ -228,7 +227,7 @@ class ImportWindow(BackupWindow):
         for entry in self._rows:
             row = self._row_status.get(entry.key)
             status = row.status if row else 'blocked'
-            body = self._masked(entry.item.get('text', '')[:632])[:120]
+            body = self._masked(entry.item.get('text', ''))[:120]
             body = body.replace('\r', ' ').replace('\n', '  ') or '（空内容）'
             location = '历史' if entry.section == 'clip' else '常用语 · ' + self._masked(entry.group_name)[:60]
             self.listbox.insert('end', '%s | %s | %s' % (

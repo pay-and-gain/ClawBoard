@@ -13,6 +13,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from clawboard import restore_job as jobs
@@ -376,6 +377,57 @@ class RestoreJobTests(unittest.TestCase):
         other.mkdir()
         self.assertIsNone(jobs.consume_restore_result(other))
         self.assertEqual(list(other.iterdir()), [])
+
+    def test_consume_prunes_only_old_finalized_uuid_ticket_files(self):
+        directory = self.ticket.parent
+        now = time.time()
+        old = now - 8 * 86400
+        terminal = self.ticket.with_name(self.ticket.name + '.result.seen')
+        terminal.write_text(json.dumps(dict(version=1, status='success',
+            job_id=self.ticket.stem, completed_at=old)), encoding='utf-8')
+        expired = [self.ticket, terminal]
+        for suffix in ('.running', '.cancel'):
+            path = self.ticket.with_name(self.ticket.name + suffix)
+            path.touch()
+            expired.append(path)
+        retained = [directory / 'unexpected.json', directory / (self.ticket.name + '.log'),
+                    directory / (str(uuid4()) + '.json.running'),
+                    directory / (str(uuid4()) + '.json.result.seen')]
+        for path in retained:
+            path.write_text('unrecognized or unfinished', encoding='utf-8')
+        for path in expired + retained:
+            os.utime(path, (old, old))
+        fresh = directory / (str(uuid4()) + '.json')
+        fresh_seen = fresh.with_name(fresh.name + '.result.seen')
+        fresh.touch()
+        fresh_seen.write_text(json.dumps(dict(version=1, status='cancelled',
+            job_id=fresh.stem, completed_at=now - 86400)), encoding='utf-8')
+        # A valid unread result remains eligible for delivery even if old.
+        unread = directory / (str(uuid4()) + '.json.result')
+        unread.write_text(json.dumps(dict(version=1, status='error',
+            job_id=unread.name.removesuffix('.json.result'), completed_at=old)), encoding='utf-8')
+        os.utime(unread, (old, old))
+        self.assertEqual(jobs.consume_restore_result(self.base)['job_id'],
+                         unread.name.removesuffix('.json.result'))
+        self.assertTrue(all(not path.exists() for path in expired))
+        self.assertTrue(all(path.exists() for path in retained + [fresh, fresh_seen]))
+        self.assertTrue(self.archive.is_file())
+        self.assertEqual(self.data.read_bytes(), self.original)
+
+    def test_prune_skips_nonregular_sidecars_even_with_valid_seen_report(self):
+        directory = self.ticket.parent
+        old = time.time() - 8 * 86400
+        seen = directory / (self.ticket.name + '.result.seen')
+        seen.write_text(json.dumps(dict(version=1, status='success',
+            job_id=self.ticket.stem, completed_at=old)), encoding='utf-8')
+        fake_running = directory / (self.ticket.name + '.running')
+        fake_running.mkdir()
+        for path in (self.ticket, seen, fake_running):
+            os.utime(path, (old, old))
+        self.assertIsNone(jobs.consume_restore_result(self.base))
+        self.assertTrue(self.ticket.is_file())
+        self.assertTrue(seen.is_file())
+        self.assertTrue(fake_running.is_dir())
 
     def test_prepare_rejects_invalid_hash_without_creating_ticket(self):
         before = set(self.ticket.parent.iterdir())

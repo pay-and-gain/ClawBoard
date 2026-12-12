@@ -47,6 +47,19 @@ class SearchServiceTests(unittest.TestCase):
         self.assertEqual(search.match('-zhanghao', items)[0], [items[2]])
         self.assertEqual(search.match('账号 -yinhang', items)[0], [items[0]])
 
+    def test_chinese_phrase_title_matches_pinyin_initials_and_negation(self):
+        phrase = {'id': 'phrase', 'name': '项目账号', 'text': 'IBAN-001/+'}
+        other = {'id': 'other', 'name': 'English title', 'text': 'IBAN-002'}
+        items = [phrase, other]
+        service = search.SearchService()
+        for query_text in ('xiangmuzhanghao', 'xmzh', 'iban zhanghao'):
+            with self.subTest(query=query_text):
+                self.assertEqual(search.match(query_text, items)[0], [phrase])
+                self.assertEqual(service.match(query_text, items)[0], [phrase])
+        self.assertEqual(service.match('iban -xmzh', items)[0], [other])
+        snapshot = search.search_snapshot(items)
+        self.assertEqual(service.match_keys('xmzh', snapshot)[0], [('phrase', 0)])
+
     def test_cache_is_reused_and_edited_text_never_uses_old_value(self):
         service = search.SearchService()
         item = {'id': 'stable-id', 'text': '账号'}
@@ -98,9 +111,11 @@ class SearchServiceTests(unittest.TestCase):
         for q in ('hello', 'zh', 'yinhang', '账号 -hello', 'abc -zhongwen', '-zh', 'title hello'):
             cond = search.parse(q)
             def original(it):
-                text = it['text'].lower()
-                hay = text + ' ' + it['name'].lower() + ' ' + search.to_pinyin(text) + ' ' + search.to_pinyin_initials(text)
-                return all(t in hay for t in cond['terms']) and not any(t in hay for t in cond['not_terms'])
+                text, name = it['text'].lower(), it['name'].lower()
+                fields = (text + ' ' + name, search.to_pinyin(text), search.to_pinyin_initials(text),
+                          search.to_pinyin(name), search.to_pinyin_initials(name))
+                return (all(any(t in field for field in fields) for t in cond['terms'])
+                        and not any(t in field for field in fields for t in cond['not_terms']))
             self.assertEqual(search.SearchService().match(q, items)[0], [it for it in items if original(it)])
 
     def test_facade_preserves_midnight_test_clock_seam(self):

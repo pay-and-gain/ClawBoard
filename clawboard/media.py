@@ -5,6 +5,8 @@ from pathlib import Path
 import tempfile
 import uuid
 
+from clawboard.storage import _discard_temporary, _replace_with_retry
+
 
 class ImageStore:
     def __init__(self, directory):
@@ -23,10 +25,10 @@ class ImageStore:
             fd, temporary = tempfile.mkstemp(prefix='.capture-', dir=self.directory)
             with os.fdopen(fd, 'wb') as stream:
                 stream.write(png)
-            os.replace(temporary, self.path(name))
+            _replace_with_retry(temporary, self.path(name))
+            temporary = None
         finally:
-            if temporary and os.path.exists(temporary):
-                os.unlink(temporary)
+            _discard_temporary(temporary)
         return name
 
     def read(self, name):

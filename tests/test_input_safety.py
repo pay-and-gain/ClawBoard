@@ -98,6 +98,18 @@ class InputInjectionTests(unittest.TestCase):
         self.win.call_key(self.win.callback, 0x25)  # left arrow
         self.assertEqual(len(reset), 2)
 
+    def test_hook_reads_shift_async_and_caps_from_the_toggle_bit(self):
+        seen = []
+        self.assertTrue(self.w.start_keyboard_hook(seen.append, lambda: None))
+        for shift, caps in ((0x8000, 0), (0, 1), (0x8000, 1), (1, 0x8000)):
+            self.win.u32.GetAsyncKeyState.impl = lambda vk: shift if vk == self.w.VK_SHIFT else 0
+            self.win.u32.GetKeyState.impl = lambda vk: caps if vk == self.w.VK_CAPITAL else 0
+            self.win.call_key(self.win.callback, 0x41)
+            self.win.call_key(self.win.callback, 0x31)
+        self.assertEqual(seen, list('A!A1a!a1'))
+        self.assertEqual({args[0] for _, args in self.win.u32.GetKeyState.calls},
+                         {self.w.VK_CAPITAL})
+
     def test_mouse_press_cancels_pending_replacement_and_always_passes_through(self):
         cancelled = threading.Event()
         self.win.u32.CallNextHookEx.impl = lambda *args: 73
@@ -231,6 +243,41 @@ class IntegrityBoundaryTests(unittest.TestCase):
                  patch.object(self.focus, '_integrity_of', return_value=0x2000), \
                  patch.object(self.focus, method, side_effect=OSError('integrity unavailable')):
                 self.assertFalse(self.focus.can_send_input(10))
+
+    def test_wm_paste_checks_known_integrity_before_inspecting_the_edit_control(self):
+        for source, target, allowed in ((0x2000, 0x2000, True), (0x2000, 0x3000, False),
+                                        (None, 0x2000, False), (0x2000, None, False)):
+            with self.subTest(source=source, target=target):
+                with patch.object(self.focus, '_pid_integrity', return_value=source), \
+                     patch.object(self.focus, '_integrity_of', return_value=target), \
+                     patch.object(self.focus, 'target_focus_hwnd', return_value=11) as focus, \
+                     patch.object(self.focus, '_focus_class_name', return_value='edit'):
+                    self.assertEqual(self.focus.can_paste_message(10), allowed)
+                    self.assertEqual(focus.call_count, int(allowed))
+
+    def test_integrity_rejects_a_sid_without_subauthorities(self):
+        self.win.k32.OpenProcess.impl = lambda *args: 100
+        api = self.focus.advapi
+        def open_token(process, access, token):
+            token._obj.value = 101
+            return 1
+        api.OpenProcessToken.impl = open_token
+
+        # Prefix the SID with a sentinel at the address formerly read for n=0.
+        sid = ctypes.create_string_buffer(b'\xef\xbe\xad\xde\x01\x00\x00\x00\x00\x00\x00\x10'
+                                         b'\x00\x20\x00\x00')
+        def token_information(token, level, buffer, size, needed):
+            needed._obj.value = ctypes.sizeof(ctypes.c_void_p)
+            if buffer is None:
+                return 0
+            ctypes.c_void_p.from_buffer(buffer).value = ctypes.addressof(sid) + 4
+            return 1
+        api.GetTokenInformation.impl = token_information
+        self.assertIsNone(self.focus._pid_integrity(42))
+        sid[5] = b'\x01'
+        self.assertEqual(self.focus._pid_integrity(42), 0x2000)
+        self.assertEqual([getattr(args[0], 'value', args[0]) for _, args in self.win.k32.CloseHandle.calls],
+                         [101, 100, 101, 100])
 
 
 class TriggerSafetyTests(unittest.TestCase):

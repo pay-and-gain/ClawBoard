@@ -19,9 +19,11 @@ from clawboard.widgets import Dialog
 from clawboard.vlist import VirtualList
 from clawboard import onboard
 from clawboard import update
+from clawboard.popup_menu import new_popup_menu
 from clawboard.ui_controls import UIActionButton
 from clawboard.ui_icons import get_icon
 from clawboard.query_presets import TYPE_FILTERS, clear_visual_filters, has_favorite, set_filter
+from clawboard.search import search_snapshot
 
 import query as Q          # F3 查询解析器（独立模块，可单测）
 
@@ -41,6 +43,7 @@ class UiMixin:
         # 标题占满剩余宽度：整条标题栏（除了右边三个按钮）都是双击折叠的热区
         self.title_lb = tk.Label(self.bar, text=self._default_title(), bg=T['panel'],
                                  fg=T['fg'], font=FONT_TITLE, anchor='w')
+        self.title_lb.bind('<Destroy>', lambda _: self._cancel_tip(), add='+')
         # 按钮必须先 pack：pack 按调用顺序分配空间，标题带 expand=True 后 pack 的话
         # 会把按钮挤成 1px（和之前滚动条被挤成 1px 是同一个坑）
         self._bar_btns = []
@@ -246,9 +249,7 @@ class UiMixin:
     def more_menu(self, e=None):
         """溢出菜单：收起的按钮一个都不丢，只是挪进菜单里"""
         hidden = getattr(self, '_tool_hidden', ()) or ()
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        m = new_popup_menu(self.root)
         for text, b in self._tool_btns:
             if text in hidden:
                 m.add_command(label='%s  %s' % (text, b._menu_text),
@@ -277,18 +278,48 @@ class UiMixin:
 
     def tip(self, text):
         # 提示太长会把标题栏顶满、盖到右侧按钮上，按可用宽度截断
+        self._cancel_tip()
+        title = self.title_lb
         t = text or ''
-        avail = max(80, self.title_lb.winfo_width() - 40)
         try:
-            f = tkfont.Font(font=FONT_TITLE)
-            while t and f.measure(t) > avail:
-                t = t[:-1]
-            if t != (text or ''):
-                t = t.rstrip() + '…'
-        except Exception:
-            t = t[:18]
-        self.title_lb.configure(text=t)
-        self.root.after(2500, lambda: self.title_lb.configure(text=self._default_title()))
+            if not title.winfo_exists():
+                return
+            if getattr(self, '_tip_font', None) is None:
+                self._tip_font = tkfont.Font(root=self.root, font=FONT_TITLE)
+            avail = max(80, title.winfo_width() - 40)
+            if self._tip_font.measure(t) > avail:
+                # Bound each font measurement even for large clipboard errors.
+                lo, hi = 0, min(len(t), avail)
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if self._tip_font.measure(t[:mid] + '…') <= avail:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                t = t[:lo].rstrip() + '…'
+            title.configure(text=t)
+
+            def restore():
+                if self._tip_job != job:
+                    return
+                self._tip_job = None
+                try:
+                    if title.winfo_exists():
+                        title.configure(text=self._default_title())
+                except tk.TclError:
+                    pass
+
+            self._tip_job = job = self.root.after(2500, restore)
+        except tk.TclError:
+            pass
+
+    def _cancel_tip(self):
+        job, self._tip_job = getattr(self, '_tip_job', None), None
+        if job:
+            try:
+                self.root.after_cancel(job)
+            except tk.TclError:
+                pass
 
     def _default_title(self):
         readonly = bool(getattr(getattr(self, '_store', None), 'recovery_required', False))
@@ -308,8 +339,7 @@ class UiMixin:
         self.render()
 
     def filter_menu(self):
-        menu = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], font=FONT,
-                       activebackground=T['card_h'], activeforeground=T['fg'])
+        menu = new_popup_menu(self.root, flat=False)
         for label, value in TYPE_FILTERS:
             menu.add_command(label=label, command=lambda v=value: self._set_visual_filter('type', v))
         menu.add_separator()
@@ -352,7 +382,9 @@ class UiMixin:
             self.tip('这条内容已不在当前资料中，请刷新工作台')
             return False
         if kind == 'phrase':
-            self.data['gi'] = group_index
+            if self.data['gi'] != group_index:
+                self.data['gi'] = group_index
+                self.save(True)
             self.sel_phrase = cid
         else:
             self.sel_clip = cid
@@ -375,9 +407,7 @@ class UiMixin:
         return self.data['groups'][self.data['gi']]
 
     def group_menu(self):
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        m = new_popup_menu(self.root)
         for i, g in enumerate(self.data['groups']):
             m.add_command(label=('● ' if i == self.data['gi'] else '   ') + g['name'],
                           command=lambda i=i: self.switch_group(i))
@@ -445,7 +475,9 @@ class UiMixin:
                 key = (q, self.tab, self.data.get('gi'), application.data_revision)
                 cached = getattr(self, '_filter_result', None)
                 if cached and cached[0] == key:
-                    pool, condition = cached[1]
+                    matched_keys, condition = cached[1]
+                    pool = [pool[index] for match_id, index in matched_keys
+                            if index < len(pool) and pool[index]['id'] == match_id]
                 else:
                     if getattr(self, '_filter_pending', None) != key:
                         self._start_filter(key, pool)
@@ -464,8 +496,7 @@ class UiMixin:
 
 
     def _start_filter(self, key, pool):
-        from copy import deepcopy
-        snapshot = deepcopy(pool)
+        snapshot = search_snapshot(pool)
         self._filter_pending = key
         def accept(result):
             if self._filter_pending != key:
@@ -477,11 +508,13 @@ class UiMixin:
                 self._filter_result = (key, result)
             self.render()
         def failed(error):
+            if self._filter_pending != key:
+                return
             self._filter_pending = None
             self.note('搜索失败：' + type(error).__name__)
             self.tip('搜索未完成，请缩小范围后重试')
-        submitted = self.application.tasks.submit(self.application.search.match, key[0], snapshot,
-                                                key='filter', on_result=accept, on_error=failed)
+        submitted = self.application.tasks.submit(self.application.search.match_keys, key[0], snapshot,
+                                                  key='filter', on_result=accept, on_error=failed)
         if submitted is None:
             self._filter_pending = None
             self.root.after(150, self.render)

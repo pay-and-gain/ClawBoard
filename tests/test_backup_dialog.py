@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from clawboard.backups import BackupService, BackupError, BackupCancelled
 from clawboard.backup_format import BackupPreview
 from clawboard.dispatch import EventDispatcher
+from clawboard.scaled_dialog import ScrolledDialogMixin
 from clawboard.tasks import WorkerTasks
 
 
@@ -67,6 +68,7 @@ class BackupDialogTests(unittest.TestCase):
         self.tasks = WorkerTasks(self.dispatcher)
         self.addCleanup(lambda: self.tasks.shutdown(wait=True))
         self.namespace = dict(Path=Path, Event=threading.Event, time=time, datetime=datetime,
+            ScrolledDialogMixin=ScrolledDialogMixin,
             runtime=self.runtime, BackupError=BackupError, BackupCancelled=BackupCancelled,
             T=dict(fg2='#777', danger='#f00'), tk=SimpleNamespace(TclError=RuntimeError),
             filedialog=SimpleNamespace(

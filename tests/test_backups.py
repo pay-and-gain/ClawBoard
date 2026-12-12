@@ -85,6 +85,20 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(archive.read('data.json'), self.raw)
         self.assertEqual(inspected.sha256, hashlib.sha256(self.archive.read_bytes()).hexdigest())
 
+    def test_package_stores_image_bytes_and_deflates_json(self):
+        with zipfile.ZipFile(self.archive) as archive:
+            for name in ('data.json', 'manifest.json'):
+                self.assertEqual(archive.getinfo(name).compress_type, zipfile.ZIP_DEFLATED)
+            image = archive.getinfo('images/shared.png')
+            self.assertEqual(image.compress_type, zipfile.ZIP_STORED)
+            self.assertEqual(image.compress_size, image.file_size)
+        staging = self.root / 'staging'
+        package = F.read_package(self.archive, staging=staging,
+                                 expected_sha256=self.preview.sha256)
+        self.assertEqual(package.data, self.raw)
+        self.assertEqual((staging / 'images/shared.png').read_bytes(),
+                         (self.images / 'shared.png').read_bytes())
+
     def test_restore_json_last_preserves_unrelated_files_and_complete_before_backup(self):
         replaced = []
         original_replace = os.replace
@@ -104,6 +118,40 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(original.read('images/unrelated.txt'), b'keep-unrelated')
         self.assertFalse(result.cleanup_pending)
         self.assertIsNone(self.target_service.recover_pending())
+
+    def test_restore_retries_transient_windows_denials(self):
+        transaction = R.RestoreTransaction(self.target, self.target_images)
+        pending = {transaction.journal: 5, self.target_images / 'shared.png': 32,
+                   self.target: 5}
+        original_replace = os.replace
+
+        def replace(source, destination):
+            code = pending.pop(Path(destination), None)
+            if code is not None:
+                error = PermissionError('synthetic Windows file lock')
+                error.winerror = code
+                raise error
+            return original_replace(source, destination)
+
+        with patch.object(R.os, 'replace', side_effect=replace):
+            result = self.target_service.restore(self.archive, self.preview.sha256)
+
+        self.assertFalse(pending)
+        self.assertFalse(result.cleanup_pending)
+        self.assertEqual(self.target.read_bytes(), self.raw)
+        self.assertEqual((self.target_images / 'shared.png').read_bytes(), b'synthetic-new-image')
+
+    def test_journal_cleanup_does_not_hide_replace_failure(self):
+        transaction = R.RestoreTransaction(self.target, self.target_images)
+        replace_error = OSError('synthetic journal write failure')
+        with (patch.object(R.os, 'replace', side_effect=replace_error),
+              patch.object(R.os, 'unlink', side_effect=PermissionError('synthetic cleanup denial')),
+              self.assertRaises(OSError) as failure):
+            transaction._write_journal({'synthetic': True})
+
+        self.assertIs(failure.exception, replace_error)
+        self.assertFalse(transaction.journal.exists())
+        self.assert_original()
 
     def test_restored_library_reloads_in_new_process(self):
         self.target_service.restore(self.archive, self.preview.sha256)

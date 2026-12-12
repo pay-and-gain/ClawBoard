@@ -36,9 +36,11 @@ from clawboard.paste_adapter import TriggerRequest
 from clawboard.trigger import TriggerEngine, is_supported_trigger_layout
 from clawboard.windows_layout import keyboard_layout
 from clawboard.windows_focus import window_is_current_process
+from clawboard.windows_geometry import _DESKTOP_CLASSES, class_name_of as _class_name_of
 from clawboard.image import clipboard_has_image, read_clipboard_dib, dib_to_png
 from clawboard.tag import detect_tags
 from clawboard.hotkey import HiddenWindow
+from clawboard.popup_menu import new_popup_menu as _new_popup_menu
 from clawboard.widgets import Dialog
 # 空库判定复用 onboard 的现成实现：是「是否显示首次启动引导卡片」的唯一来源，
 # 两处若各写一套，补记与引导就会因判定口径不同而互相打架。
@@ -95,7 +97,7 @@ class SystemMixin:
         def done(ver):
             try:
                 self.st['update_checked_at'] = now_ms()
-                self.save(True)
+                self.save(True, passive=True)
             except Exception:
                 pass
             update.LATEST = ver
@@ -229,7 +231,7 @@ class SystemMixin:
         self.hotkey_fallback = (not used)
         if used and used != want:
             self.st['hotkey'] = used
-            self.save(True)
+            self.save(True, passive=True)
             self.note('热键 %s 被占用，自动改用 %s' % (want, used))
             self.tip('热键被占用，已改用 %s' % used.upper())
         elif not used:
@@ -237,39 +239,43 @@ class SystemMixin:
             self.tip('热键全被占用，已启用降级检测')
 
     def on_hotkey(self):
-        self.application.dispatcher.post(self.toggle_show)
+        # The dispatcher may be on its hidden-window cadence. Capture the
+        # target now, before the panel or taskbar can take the foreground.
+        target = self._external_foreground()
+        self.application.dispatcher.post(self._toggle_panel, target)
 
     def on_tray(self, which):
         if which == 'left':
-            self.application.dispatcher.post(self.toggle_show)
-        else:
-            self._tray_menu = True
+            self.on_hotkey()
+        elif which == 'right':
+            self.application.dispatcher.post(self.tray_menu)
+
+    @staticmethod
+    def _external_foreground():
+        try:
+            hwnd = u32.GetForegroundWindow()
+            if (hwnd and window_is_current_process(hwnd) is False
+                    and _class_name_of(hwnd) not in _DESKTOP_CLASSES):
+                return hwnd
+        except (OSError, AttributeError, TypeError, ValueError):
+            pass
+        return 0
+
+    def _remember_foreground(self, target=0):
+        target = target or self._external_foreground()
+        if target:
+            self.prev_hwnd = target
+        return target
 
     def poll_bg(self):
-        """主线程统一消费后台事件 + 热键降级 + 靠边隐藏 + 前台窗口记录。
-
-        整个循环体包在 try 里：以前任何一处异常都会让这个 after 链断掉，
-        后果是面板点了没反应、粘贴后回不来、托盘菜单失效 —— 必须保证永续。
-        """
+        """Keep input targets current while the visible panel gets frequent UI ticks."""
+        delay = 120
         try:
-            try:
-                h = u32.GetForegroundWindow()
-                own = int(self.root.winfo_id())
-                own_top = top_hwnd(self.root)
-                external = bool(h) and h not in (own, own_top) and window_is_current_process(h) is False
-                if external:
-                    self.prev_hwnd = h
-                # 前台是否全屏（排除自己 / 桌面 Shell）—— 供「全屏时不再置顶」用。
-                # 这里已经有 GetForegroundWindow，顺手判一次，成本极低。
-                self._fg_fullscreen = bool(external and is_fullscreen_window(h, own_top))
-            except Exception:
-                pass
-            if self._tray_menu:
-                self._tray_menu = False
-                self.tray_menu()
+            target = self._remember_foreground()
             if self._need_show:
                 self._need_show = False
                 self._user_pulled = True       # 后台请求显示 = 用户要它出来 → 主动呼出
+                self.hidden = False
                 self.root.deiconify()
                 if not self.ensure_onscreen():
                     self.render()
@@ -278,12 +284,18 @@ class SystemMixin:
                 self.tip('目标窗口拒绝焦点（可能是管理员权限），已复制，请手动 Ctrl+V')
             if self.hotkey_fallback:
                 self._poll_hotkey()
-            self.sync_topmost()        # 按全屏状态落地实际置顶（放在 _need_show 之后）
-            self.sync_window_dpi()
-            self.edge_update()
+            if self.application.closed:
+                return
+            if not self.hidden:
+                self._fg_fullscreen = bool(target and is_fullscreen_window(target))
+                self.sync_topmost()
+                self.sync_window_dpi()
+                self.edge_update()
+            elif not self.hotkey_fallback and not self.save_timer and not self.bridge._background_pending():
+                delay = 450
         except Exception as e:
             self.note('poll_bg 异常已吞掉（循环继续）：%s' % e)
-        self.root.after(120, self.poll_bg)
+        self.root.after(delay, self.poll_bg)
 
     def _poll_hotkey(self):
         """RegisterHotKey 失败时的降级：轮询检测组合键（带按下防抖）"""
@@ -488,16 +500,16 @@ class SystemMixin:
     def quit_app(self):
         # 记一条：事后才能区分「用户正常退出」和「进程被外部杀掉」（后者不会留下任何痕迹）
         self.note('用户触发退出（托盘 / Ctrl+Q / 设置里的退出按钮）')
-        self.save()
-        workbench = getattr(self, '_workbench_window', None)
-        if workbench is not None and workbench.win.winfo_exists():
-            workbench.close()
         try:
+            self._prepare_final_save()
             self.bridge.close()
         except Exception as error:
             self.note('退出前保存失败：' + type(error).__name__)
             self.tip('保存未完成，请检查数据目录后再次退出')
             return
+        workbench = getattr(self, '_workbench_window', None)
+        if workbench is not None and workbench.win.winfo_exists():
+            workbench.close()
         try:
             stop_trigger = getattr(self, '_stop_trigger_worker', None)
             if stop_trigger:
@@ -526,9 +538,8 @@ class SystemMixin:
             self.catchup_clipboard()
 
     def tray_menu(self):
-        m = tk.Menu(self.root, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=FONT, relief='flat')
+        self._remember_foreground()
+        m = _new_popup_menu(self.root)
         m.add_command(label='打开面板', command=self.toggle_show)
         m.add_command(label='打开工作台', command=self.open_workbench)
         m.add_command(label=('⏸ 暂停监听' if self.st['listen'] else '▶ 恢复监听'),

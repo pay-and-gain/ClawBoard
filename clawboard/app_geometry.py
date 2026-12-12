@@ -555,13 +555,16 @@ class GeometryMixin(DpiMixin):
     def hide(self):
         """关闭按钮 / Esc：默认隐藏到托盘并气泡告知，也可在设置里改成直接退出"""
         self.close_preview()         # 角落预览跟着一起收
-        self.save()
+        if self._edge_hidden:
+            self._edge_show()
         self.set_num_hint(False)     # 面板藏起来时，Ctrl 的 KeyRelease 可能收不到
         if self.st.get('close_action') == 'quit':
             self.quit_app()
             return
+        self.save(passive=True)
         self.root.withdraw()
         self.hidden = True
+        self._dpi_pending = None
         self._user_pulled = False          # 面板已收起 → 撤销「主动呼出」，回到可被全屏抑制的状态
         self.sync_topmost()
         if not self._told_tray:
@@ -578,16 +581,24 @@ class GeometryMixin(DpiMixin):
         拉到**离它最近**的显示器用。用户主动重置（无参：托盘菜单 command / 热键）
         仍固定回主屏：语义明确、可预期，符合「救命重置」的直觉。
         """
-        w, h = 340, 480
-        _, _, r, b = mon or self.primary_monitor()
-        self.root.geometry('%dx%d+%d+%d' % (w, h, r - w - 14, b - h - 62))
+        mw, mh = self.min_size()
+        w, h = max(mw, scaled(340)), max(mh, scaled(480))
+        if self.collapsed:
+            self.collapsed = self.st['collapsed'] = False
+            self.body.pack(fill='both', expand=True)
+        self.root.minsize(mw, mh)
+        l, t, r, b = mon or self.primary_monitor()
+        self.root.geometry('%dx%d+%d+%d' % (w, h, max(l, r - w - 14), max(t, b - h - 62)))
         self._user_pulled = True           # 用户主动找回面板 → 视为主动呼出
+        if self.hidden:
+            self._remember_foreground()
         self.root.deiconify()
         self.sync_topmost()
         self.root.lift()
         self.hidden = False
         self._edge_hidden = False
         self._edge_tick = 0
+        self.save(True, passive=True)
         self.render()
         self.tip('面板位置已重置')
 
@@ -608,7 +619,11 @@ class GeometryMixin(DpiMixin):
         return False
 
     def toggle_show(self):
+        self._toggle_panel()
+
+    def _toggle_panel(self, target=0):
         if self.hidden:
+            self._remember_foreground(target)
             self.hidden = False
             self._user_pulled = True       # 热键/托盘呼出 → 全屏时也保持置顶可见
             self.root.deiconify()

@@ -9,9 +9,8 @@ from pathlib import Path
 from threading import Event
 import time
 
-from clawboard import runtime
+from clawboard import config, runtime
 from clawboard.classify import to_plain
-from clawboard.config import BASE_DIR
 from clawboard.tasks import WorkerTasks
 from clawboard.timefmt import now_ms
 from clawboard.trigger import is_supported_trigger_layout
@@ -223,7 +222,7 @@ class PasteBackend:
                            '' if pasted else '触发词替换未完成，内容已复制，请检查输入框后手动粘贴')
 
 
-def windows_backend():
+def windows_backend(image_store=None):
     # Imports stay at the adapter boundary. Tests of PasteBackend need neither
     # winreg nor a desktop, and codec imports remain platform independent.
     from clawboard.clipboard import clip_write, clip_write_files, looks_like_file_list, clip_seq
@@ -234,7 +233,7 @@ def windows_backend():
     from clawboard.windows_input import send_replacement
     from clawboard.windows_layout import keyboard_layout
     from clawboard.windows_focus import can_send_input
-    images = ImageStore(Path(BASE_DIR) / 'images')
+    images = image_store if image_store is not None else ImageStore(Path(config.BASE_DIR) / 'images')
     return PasteBackend(write_text=clip_write, write_files=clip_write_files,
                         looks_files=looks_like_file_list, write_image=write_clipboard_dib,
                         read_image=images.read, decode_image=png_to_dib,
@@ -260,7 +259,7 @@ class PasteMixin:
             self._paste_token = 0
             self._paste_yields = set()
         if getattr(self, '_paste_backend', None) is None:
-            self._paste_backend = windows_backend()
+            self._paste_backend = windows_backend(self.application.image_store)
 
     def write_clip(self, text):
         """Synchronous compatibility entry; queued paste uses the backend directly."""
@@ -282,14 +281,19 @@ class PasteMixin:
             return self.paste_image(item, force)
         return self._queue_paste(text=text or '', force=force, cid=cid)
 
-    def paste_image(self, item, force=False):
+    def copy_image(self, item):
+        return self.paste_image(item, copy_only=True)
+
+    def paste_image(self, item, force=False, *, copy_only=False):
         name = item.get('image_path')
         if not name:
             self.tip('图片文件已丢失')
             return False
-        return self._queue_paste(image_name=name, force=force, cid=item.get('id'))
+        cid = None if copy_only else item.get('id')
+        return self._queue_paste(image_name=name, force=force, cid=cid, copy_only=copy_only)
 
-    def _queue_paste(self, *, text='', image_name=None, force=False, cid=None, plain=False):
+    def _queue_paste(self, *, text='', image_name=None, force=False, cid=None,
+                     plain=False, copy_only=False):
         self.application.dispatcher.assert_owner()
         guard = getattr(self, 'ensure_current_results', None)
         if guard and not guard():
@@ -298,8 +302,8 @@ class PasteMixin:
         if self._paste_cancelled.is_set():
             return False
         self._paste_token += 1
-        should_paste = bool((self.st.get('autopaste') or force) and not self.hidden)
-        target = int(self.prev_hwnd or 0)
+        should_paste = bool(not copy_only and (self.st.get('autopaste') or force) and not self.hidden)
+        target = int(self.prev_hwnd or 0) if should_paste else 0
         request = PasteRequest(self._paste_token, text, image_name, cid, target,
                                should_paste, should_paste and self._panel_overlaps(target),
                                plain, bool(self.st.get('trim_paste', True)))

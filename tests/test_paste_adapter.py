@@ -6,6 +6,7 @@ import threading
 import time
 import types
 import unittest
+from unittest.mock import Mock, patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -13,6 +14,7 @@ from clawboard import runtime
 from clawboard.classify import preview, human_size
 from clawboard.dispatch import EventDispatcher
 from clawboard.history import HistoryService
+from clawboard.image import dib_to_png, png_to_dib
 from clawboard.paste_adapter import PasteBackend, PasteMixin, PasteRequest
 from clawboard.privacy import display_text
 from clawboard.timefmt import full_time
@@ -30,6 +32,27 @@ def backend(**changes):
 
 
 class BackendTests(unittest.TestCase):
+    def test_windows_backend_uses_the_app_image_store(self):
+        from clawboard import paste_adapter
+        names = ('clipboard', 'image', 'win32', 'windows_input', 'windows_layout', 'windows_focus')
+        with patch.dict(sys.modules, {'clawboard.' + name: Mock() for name in names}):
+            images = types.SimpleNamespace(read=Mock(return_value=b'synthetic PNG'))
+            result = paste_adapter.windows_backend(images)
+            self.assertEqual(result.read_image('fixture.png'), b'synthetic PNG')
+            images.read.assert_called_once_with('fixture.png')
+
+    def test_paste_mixin_binds_controller_store_without_replacing_the_backend_twice(self):
+        from clawboard import paste_adapter
+        store = object()
+        mixin = paste_adapter.PasteMixin()
+        mixin.application = types.SimpleNamespace(image_store=store, dispatcher=Mock())
+        with (patch.object(paste_adapter, 'windows_backend') as make_backend,
+              patch.object(paste_adapter, 'WorkerTasks')):
+            mixin._ensure_paste()
+            mixin._ensure_paste()
+        make_backend.assert_called_once_with(store)
+        self.assertIs(mixin._paste_backend, make_backend.return_value)
+
     def test_text_copy_keeps_raw_content_and_only_trims_edges(self):
         written = []
         result = backend(write_text=lambda text: written.append(text) or True).perform(
@@ -236,6 +259,58 @@ def method(name, parent='InteractionMixin', **namespace):
     return namespace[name]
 
 
+class ImageMenuTests(unittest.TestCase):
+    def menu(self, app, item):
+        commands = {}
+        widget = types.SimpleNamespace(
+            add_command=lambda *, label, command: commands.update({label: command}),
+            add_separator=lambda: None, tk_popup=lambda x, y: None)
+        show = method('on_menu_item', new_popup_menu=lambda host: widget)
+        app.tab, app.vlist.items = 'clip', [item]
+        show(app, types.SimpleNamespace(x_root=0, y_root=0), 0)
+        return commands
+
+    def test_image_copy_menu_writes_dib_without_target_input_or_text_actions(self):
+        from struct import pack, unpack_from
+        pixels = bytes((10, 20, 30, 255))
+        dib = pack('<IiiHHIIiiII', 40, 1, 1, 1, 32, 0, len(pixels), 0, 0, 0, 0) + pixels
+        png, _, _ = dib_to_png(dib)
+        writes = []
+        def unexpected(*args, **kwargs):
+            self.fail('image copy must not paste or write text')
+        app = FakeApp(backend(read_image=lambda name: png, decode_image=png_to_dib,
+                              write_image=lambda payload: writes.append(payload) or True,
+                              write_text=unexpected, activate=unexpected, send_keys=unexpected,
+                              message=unexpected, can_message=unexpected))
+        app.write_clip = app._panel_overlaps = unexpected
+        item = dict(id='image', text='[图片]', content_type='image', image_path='sample.png')
+        app.data['clip'] = [item]
+        try:
+            commands = self.menu(app, item)
+            self.assertIn('粘贴到上一窗口', commands)
+            for text in ('粘贴为纯文本', '存为常用语', '拆词', '文本变换'):
+                self.assertFalse(any(text in label for label in commands), text)
+            self.assertTrue(commands['复制']())
+            app.wait()
+            self.assertEqual(len(writes), 1)
+            self.assertEqual(unpack_from('<ii', writes[0], 4), (1, 1))
+            self.assertEqual(writes[0][-4:], pixels)
+            self.assertEqual(app.events, [('ack', 5)])
+        finally:
+            app.close_paste()
+
+    def test_text_copy_menu_keeps_original_actions(self):
+        app = FakeApp(backend())
+        copies = []
+        app.write_clip = copies.append
+        app.open_transform = lambda: None
+        commands = self.menu(app, {'id': 'a', 'text': ' one '})
+        commands['复制']()
+        self.assertEqual(copies, ['one'])
+        for text in ('粘贴为纯文本', '存为常用语', '拆词', '文本变换'):
+            self.assertTrue(any(text in label for label in commands), text)
+
+
 class PassivePrivacyTests(unittest.TestCase):
     def test_toast_masks_before_truncation(self):
         seen = []
@@ -298,7 +373,7 @@ class PassivePrivacyTests(unittest.TestCase):
         history = HistoryService({'clip': []})
         app = types.SimpleNamespace(root=None, find=lambda cid, kind: item,
              application=types.SimpleNamespace(history=history), save=lambda later: None,
-             render=lambda: None)
+             render=lambda: None, _check_phrase_trigger=lambda trigger, current: True)
         edit(app, 'a')
         self.assertEqual(item['kind_auto'], 'json')
         self.assertEqual(item['tags'], ['json'])

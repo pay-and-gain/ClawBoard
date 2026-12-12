@@ -70,6 +70,8 @@ def _pid_integrity(pid):
             if not sid_addr:
                 return None
             sub_cnt = ctypes.c_ubyte.from_address(sid_addr + 1).value
+            if sub_cnt == 0:
+                return None
             return ctypes.c_uint32.from_address(
                 sid_addr + 8 + (sub_cnt - 1) * 4).value
         finally:
@@ -152,10 +154,10 @@ def _focus_class_name(hwnd):
 def can_paste_message(hwnd_top):
     """目标窗口能否安全地用 WM_PASTE 投递（面板完全不动）。
 
-    只有「焦点控件是标准 Edit/RichEdit 且非高权限窗口」才返回 True ——
-    这两条能保证 WM_PASTE 一定生效。其它情况退回抢焦点路径。"""
-    if is_elevated_hwnd(hwnd_top):
-        return False                    # UIPI 会拦，投了也是白投
+    要求焦点控件是标准 Edit/RichEdit，且双方完整性级别已知、允许投递。
+    否则由调用方按输入权限决定是否降级为手动粘贴。"""
+    if not can_send_input(hwnd_top):
+        return False
     focus = target_focus_hwnd(hwnd_top)
     if not focus:
         return False

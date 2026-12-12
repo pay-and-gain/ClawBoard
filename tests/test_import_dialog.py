@@ -18,6 +18,7 @@ from clawboard.import_merge import plan_merge as actual_plan_merge
 from clawboard.import_service import ImportService
 from clawboard.models import default_data
 from clawboard.privacy import display_text
+from clawboard.scaled_dialog import ScrolledDialogMixin
 from clawboard.tasks import WorkerTasks
 
 
@@ -113,6 +114,7 @@ class ImportDialogTests(unittest.TestCase):
         self.preview = SimpleNamespace(source=SimpleNamespace(path=self.source,
             sha256='a' * 64, entries=self.entries), plan=self.plan, current_image_hashes={})
         self.namespace = dict(Path=Path, Event=threading.Event, deepcopy=deepcopy,
+            ScrolledDialogMixin=ScrolledDialogMixin,
             runtime=self.runtime, BackupError=BackupError, BackupCancelled=BackupCancelled,
             T=dict(fg2='#777', danger='#f00'), tk=SimpleNamespace(TclError=RuntimeError),
             display_text=display_text, plan_merge=lambda *a, **kw: self.plan,
@@ -174,6 +176,14 @@ class ImportDialogTests(unittest.TestCase):
         self.assertNotIn('13812345678', self.dialog.preview_text.value)
         self.assertIn('138******78', self.dialog.preview_text.value)
         self.assertNotIn('13812345678', self.dialog.listbox.rows[2])
+
+    def test_list_masks_email_with_at_sign_beyond_the_preview_boundary(self):
+        text = 'private-local-part' * 60 + '@example.invalid'
+        self.entries[0].item['text'] = text
+        self.ready()
+        self.assertNotIn('private-local-part', self.dialog.listbox.rows[0])
+        self.assertIn('pri****', self.dialog.listbox.rows[0])
+        self.assertEqual(self.entries[0].item['text'], text)
 
     def test_full_preview_keeps_long_body_and_is_read_only(self):
         self.entries[0].item['text'] = 'synthetic-' * 4000

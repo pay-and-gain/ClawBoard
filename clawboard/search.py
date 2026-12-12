@@ -18,6 +18,7 @@ F3 · 高级搜索语法解析器（纯函数，无 UI 依赖，可单测）
 因此编译为 Python 谓词；按需生成拼音并使用有界缓存，保持零依赖。
 """
 from collections import OrderedDict
+from copy import deepcopy
 import re
 from threading import RLock
 import time
@@ -30,6 +31,9 @@ SIZE_UNIT = {'b': 1, 'kb': 1024, 'k': 1024, 'mb': 1048576, 'm': 1048576,
              'gb': 1073741824, 'g': 1073741824}
 KNOWN_TYPES = ('text', 'url', 'json', 'multiline', 'image', 'filelist', 'empty')
 KNOWN_IS = ('fav', 'sens', 'url', 'est', 'pin')
+_SNAPSHOT_FIELDS = ('id', 'text', 'name', 'source_app', 'content_type',
+                    'content_size', 'created_at', 'fav', 'pinned', 'is_estimated',
+                    'sens', 'tags')
 
 
 def day_range(y, m, d):
@@ -316,16 +320,21 @@ def compile_pred(cond, cache=None):
         if any(t in direct for t in not_terms):
             return False
         missing = [t for t in terms if t not in direct]
-        # ASCII 没有可转换的汉字，拼音结果只会重复原文。
-        if text.isascii():
+        if text.isascii() and name.isascii():
             return not missing
         if not missing and not not_terms:
             return True
-        derived = (cache.get(text) if cache is not None else
-                   _derive_pinyin(text, lambda value: (to_pinyin(value),
-                                                       to_pinyin_initials(value))))
-        return (all(t in derived for t in missing)
-                and not any(t in derived for t in not_terms))
+        for field in (text, name):
+            if field.isascii():
+                continue
+            derived = (cache.get(field) if cache is not None else
+                       _derive_pinyin(field, lambda part: (to_pinyin(part), to_pinyin_initials(part))))
+            if any(term in derived for term in not_terms):
+                return False
+            missing = [term for term in missing if term not in derived]
+            if not missing and not not_terms:
+                return True
+        return not missing
     return pred
 
 
@@ -344,6 +353,17 @@ def match(q, items):
     return _match(q, items)
 
 
+def search_snapshot(items):
+    """Detach the query fields from records owned by the UI thread."""
+    snapshot = []
+    for index, record in enumerate(items):
+        fields = {key: record[key] for key in _SNAPSHOT_FIELDS if key in record}
+        # Legacy libraries can contain duplicate IDs in the same group.
+        fields['id'] = (record['id'], index)
+        snapshot.append(deepcopy(fields))
+    return snapshot
+
+
 class SearchService:
     """与 UI、存储无关的搜索服务，一个窗口持有一个实例即可。"""
 
@@ -352,6 +372,10 @@ class SearchService:
 
     def match(self, q, items):
         return _match(q, items, self._cache)
+
+    def match_keys(self, q, items):
+        matches, condition = self.match(q, items)
+        return [item['id'] for item in matches], condition
 
     def clear(self):
         self._cache.clear()

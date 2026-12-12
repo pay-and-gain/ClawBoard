@@ -1,17 +1,16 @@
 """Optional, read-only Tk workbench sharing the quick panel's domain policies."""
 from copy import deepcopy
-import ctypes
-import os
 import tkinter as tk
 from threading import Event
 
-from clawboard import config
 from clawboard.config import FONT, FONT_B, FONT_SM
 from clawboard.theme import T, is_dark
+from clawboard.popup_menu import new_popup_menu
+from clawboard.scaled_dialog import ScaledDialogMixin
 from clawboard.workbench_model import WorkbenchModel, collect_entries, full_preview, metadata
 
 
-class WorkbenchWindow:
+class WorkbenchWindow(ScaledDialogMixin):
     """Search/inspect current content without changing capture, storage or paste.
 
     `on_locate(entry)` is the only bridge back to the quick panel. The shell can
@@ -19,6 +18,9 @@ class WorkbenchWindow:
     refreshing and closing this window never alter the panel's search or focus
     target. All workers return plain Python values through the existing tasks.
     """
+    _initial_size = (920, 600)
+    _minimum_size = (320, 360)
+
     FILTERS = (('全部类型', 'all'), ('文本', 'text'), ('链接', 'url'),
                ('图片', 'image'), ('文件', 'filelist'))
 
@@ -36,7 +38,7 @@ class WorkbenchWindow:
         self._jobs = {}
         self._task_keys = (('workbench-search', id(self)), ('workbench-image', id(self)))
         self._tasks = getattr(getattr(app, 'application', None), 'tasks', None)
-        self._scale = self._window_scale()
+        self._scale = self._window_scale(app.root)
         self._signature = None
         self._preview_requested = False
         self._photo = None
@@ -59,49 +61,18 @@ class WorkbenchWindow:
         self.win.bind('<Destroy>', self._destroyed, add='+')
         self.win.protocol('WM_DELETE_WINDOW', self.close)
         self._initial_geometry()
+        self._watch_scale()
+        self._schedule_scale()
         self.refresh()
         self._schedule('poll', 700, self._poll)
-
-    def _px(self, logical):
-        return max(1, round(logical * self._scale))
 
     def _font(self, font):
         # Negative pixel sizes avoid changing every Toplevel's Tk scaling when
         # this optional window moves to a monitor different from the panel.
         return (font[0], -self._px(abs(font[1]) * 96 / 72), *font[2:])
 
-    def _window_scale(self):
-        try:
-            from clawboard.windows_system import dpi_scale
-            return dpi_scale(self.win) * config.UI_SCALE
-        except (ImportError, AttributeError, tk.TclError):
-            return config.DPI_SCALE * config.UI_SCALE
-
-    def _area(self):
-        if os.name == 'nt':
-            try:
-                from clawboard.windows_api import MONITORINFO, MONITOR_DEFAULTTONEAREST, u32
-                from clawboard.windows_geometry import top_hwnd
-                monitor = u32.MonitorFromWindow(top_hwnd(self.win), MONITOR_DEFAULTTONEAREST)
-                info = MONITORINFO()
-                info.cbSize = ctypes.sizeof(info)
-                if monitor and u32.GetMonitorInfoW(monitor, ctypes.byref(info)):
-                    r = info.rcWork
-                    return r.left, r.top, r.right, r.bottom
-            except (ImportError, AttributeError, OSError):
-                pass
-        return 0, 0, self.win.winfo_screenwidth(), self.win.winfo_screenheight()
-
     def _initial_geometry(self):
-        self.win.update_idletasks()
-        left, top, right, bottom = self._area()
-        width = min(self._px(920), right - left - 24)
-        height = min(self._px(600), bottom - top - 32)
-        x = max(left + 8, min(self.app.root.winfo_rootx() + self._px(18), right - width - 8))
-        y = max(top + 8, min(self.app.root.winfo_rooty() + self._px(18), bottom - height - 8))
-        self.win.geometry('%dx%d+%d+%d' % (width, height, x, y))
-        self.win.minsize(min(self._px(320), right - left - 24),
-                         min(self._px(360), bottom - top - 32))
+        self._fit(initial=True)
 
     def _button(self, master, text, command, *, primary=False):
         primary_fg = T['bg'] if is_dark(T['bg']) else '#ffffff'
@@ -242,14 +213,17 @@ class WorkbenchWindow:
 
     def _configured(self, event):
         if event.widget is self.win and not self._closed:
-            self._schedule('layout', 100, self._sync_layout)
+            self._schedule_scale()
+
+    def _schedule_scale(self):
+        self._schedule('layout', 100, self._sync_layout)
 
     def _sync_layout(self):
-        new_scale = self._window_scale()
-        if abs(new_scale - self._scale) > .001:
-            self.refresh_style()
-        else:
+        if not self._sync_scale():
             self._layout()
+
+    def _apply_scale(self, scale):
+        self._rebuild_at_scale(scale)
 
     def _layout(self):
         width = max(self.win.winfo_width(), self._px(320))
@@ -300,8 +274,7 @@ class WorkbenchWindow:
         self.refresh()
 
     def _type_menu(self):
-        menu = tk.Menu(self.win, tearoff=False, bg=T['panel'], fg=T['fg'],
-                       activebackground=T['card_h'], activeforeground=T['fg'], font=self._font(FONT))
+        menu = new_popup_menu(self.win, font=self._font(FONT), flat=False)
         for label, kind in self.FILTERS:
             menu.add_command(label=label, command=lambda key=kind: self.set_type(key))
         menu.tk_popup(self.type_button.winfo_rootx(),
@@ -481,27 +454,19 @@ class WorkbenchWindow:
                     content_type=self.content_type, selected=self._selected)
 
     def refresh_style(self):
-        if self._closed:
-            return
-        old_scale, self._scale = self._scale, self._window_scale()
-        ratio = self._scale / max(.1, old_scale)
-        x, y = self.win.winfo_x(), self.win.winfo_y()
-        width, height = self.win.winfo_width(), self.win.winfo_height()
+        if not self._closed:
+            self._rebuild_at_scale(self._window_scale())
+
+    def _rebuild_at_scale(self, scale):
+        bounds = self._bounds()
+        ratio, self._scale = scale / max(.1, self._scale), scale
         focused = self.win.focus_get() is self.search_entry
         cursor = self.search_entry.index('insert')
         for widget in self.win.winfo_children():
             widget.destroy()
         self._build()
         if abs(ratio - 1) > .001:
-            left, top, right, bottom = self._area()
-            new_width = min(round(width * ratio), right - left - 24)
-            new_height = min(round(height * ratio), bottom - top - 32)
-            x = max(left + 8, min(x + (width - new_width) // 2, right - new_width - 8))
-            y = max(top + 8, min(y + (height - new_height) // 2, bottom - new_height - 8))
-            self.win.minsize(1, 1)
-            self.win.geometry('%dx%d+%d+%d' % (new_width, new_height, x, y))
-            self.win.minsize(min(self._px(320), right - left - 24),
-                             min(self._px(360), bottom - top - 32))
+            self._fit(ratio=ratio, center_on_previous=bounds)
         self.refresh()
         if focused:
             self.search_entry.icursor(cursor)
@@ -538,6 +503,7 @@ class WorkbenchWindow:
             except tk.TclError:
                 pass
         self._jobs.clear()
+        self._unwatch_scale()
         self._photo = None
 
     def close(self):

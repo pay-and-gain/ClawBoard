@@ -140,6 +140,10 @@ class SaveService:
         with self._condition:
             return self._saved_revision
 
+    def _needs_retry(self, revision):
+        with self._condition:
+            return not self._active and self._saved_revision < revision
+
     def request(self, data):
         snapshot = deepcopy(data)
         with self._condition:

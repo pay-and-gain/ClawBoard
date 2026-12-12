@@ -3,20 +3,23 @@ import os
 import subprocess
 import time
 import tkinter as tk
-import tkinter.font as tkfont
 from copy import deepcopy
 from threading import Event
-from clawboard import config, runtime, update
+from clawboard import runtime, update
 from clawboard.config import (APP_NAME, APP_VER, BASE_DIR, DATA_FILE, DEFAULT_SETTINGS,
                               FONT, FONT_B, FONT_SM, UI_SCALE_LEVELS)
-from clawboard.theme import T, set_theme
+from clawboard.theme import T, normalize_bg_color, set_theme
+from clawboard.popup_menu import new_popup_menu
 from clawboard.win32 import get_autostart, set_autostart
 from clawboard.widgets import dark_top, safe_release
 from clawboard.exports import write_payload, new_export_path
+from clawboard.scaled_dialog import ScrolledDialogMixin
 from clawboard.settings_layout import SettingsLayout
 
 
-class SettingsWindow:
+class SettingsWindow(ScrolledDialogMixin):
+    _center_initial = True
+    _focus_margin = 8
     HKS = [('Ctrl+Shift+V（默认）', 'ctrl+shift+v'), ('Alt+V', 'alt+v'),
            ('Ctrl+Alt+V', 'ctrl+alt+v'), ('不启用', 'none')]
 
@@ -26,7 +29,6 @@ class SettingsWindow:
         self._export_pending = False
         self._export_cancel = Event()
         self._export_key = ('settings-export', id(self))
-        st = app.st
         self.win = tk.Toplevel(app.root)
         self.win.transient(app.root)
         self._scale = self._window_scale(app.root)
@@ -44,60 +46,39 @@ class SettingsWindow:
         self._input_commits = []
         self._switches = {}
         self.layout = SettingsLayout(self)
+        self._fit(initial=True)
         self._metrics = self._remember_metrics(self.win)
         self.win.bind('<Configure>', self._configured, add='+')
-        self._scale_binding = app.root.bind(
-            '<<ClawBoardUIScaleChanged>>', lambda _: self._configured(), add='+')
+        self._watch_scale()
         self.win.bind('<Escape>', lambda e: self.close())
-        self._configured()
+        self._schedule_scale()
 
     def scaled(self, value):
-        return max(1, round(value * self._scale))
+        return self._px(value)
 
     def font(self, template):
-        key = tuple(template)
-        if key not in self._fonts:
-            # A Toplevel shares Tk scaling with its parent. Local pixel fonts
-            # let settings follow its own monitor without resizing the panel.
-            self._fonts[key] = tkfont.Font(self.win, font=(
-                key[0], -self.scaled(abs(key[1]) * 96 / 72), *key[2:]))
-            self._fonts[key].configure(size=-self.scaled(abs(key[1]) * 96 / 72))
-        return self._fonts[key]
+        return self._font(template)
 
-    def _window_scale(self, window=None):
-        try:
-            from clawboard.windows_system import dpi_scale
-            return dpi_scale(window or self.win) * config.UI_SCALE
-        except (ImportError, AttributeError, tk.TclError):
-            return config.DPI_SCALE * config.UI_SCALE
+    def _requested_size(self):
+        nav, footer, px = self.layout.nav, self.layout.footer, self._px
+        return (max(px(620), nav.winfo_reqwidth() + px(270), footer.winfo_reqwidth() + px(40)),
+                max(px(540), nav.winfo_reqheight() + footer.winfo_reqheight() + px(90)))
 
-    def _remember_metrics(self, parent):
-        metrics = []
-        for widget in parent.winfo_children():
-            options = {}
-            for key in ('padx', 'pady', 'borderwidth', 'highlightthickness',
-                        'insertwidth', 'selectborderwidth', 'yscrollincrement'):
-                if key in widget.keys():
-                    options[key] = float(widget.cget(key)) / self._scale
-            if isinstance(widget, (tk.Frame, tk.Canvas, tk.Scrollbar)):
-                for key in ('width', 'height'):
-                    if key in widget.keys():
-                        options[key] = float(widget.cget(key)) / self._scale
-            manager = widget.winfo_manager()
-            spacing = {}
-            if manager in ('pack', 'grid'):
-                info = getattr(widget, manager + '_info')()
-                for key in ('padx', 'pady', 'ipadx', 'ipady'):
-                    if key in info:
-                        values = info[key] if isinstance(info[key], (tuple, list)) else self.win.tk.splitlist(str(info[key]))
-                        spacing[key] = tuple(float(value) / self._scale
-                                             for value in values)
-            metrics.append((widget, options, manager, spacing))
-            metrics.extend(self._remember_metrics(widget))
-        return metrics
+    def _minimum_pixels(self):
+        nav, footer, px = self.layout.nav, self.layout.footer, self._px
+        return (max(px(440), nav.winfo_reqwidth() + px(220), footer.winfo_reqwidth() + px(40)),
+                max(px(350), nav.winfo_reqheight() + footer.winfo_reqheight() + px(50)))
+
+    def _scroll_frames(self):
+        return self.layout.pages.values()
 
     def _configured(self, event=None):
         if self._closed or (event is not None and event.widget is not self.win):
+            return
+        self._schedule_scale()
+
+    def _schedule_scale(self):
+        if self._closed:
             return
         if self._scale_job:
             self.win.after_cancel(self._scale_job)
@@ -105,33 +86,7 @@ class SettingsWindow:
 
     def _sync_scale(self):
         self._scale_job = None
-        if self._closed:
-            return
-        if os.name == 'nt':
-            from clawboard.windows_api import u32
-            if u32.GetAsyncKeyState(1) & 0x8000:
-                self._configured()
-                return
-        new_scale = self._window_scale()
-        if abs(new_scale - self._scale) < .001:
-            return
-        ratio, self._scale = new_scale / self._scale, new_scale
-        scroll = {key: page.canvas.yview()[0] for key, page in self.layout.pages.items()}
-        # Keep controls alive: rebuilding would fire FocusOut and commit an
-        # unfinished input merely because the user dragged the window.
-        for template, font in self._fonts.items():
-            font.configure(size=-self.scaled(abs(template[1]) * 96 / 72))
-        for widget, options, manager, spacing in self._metrics:
-            widget.configure(**{key: round(value * new_scale) for key, value in options.items()})
-            if spacing:
-                getattr(widget, manager + '_configure')(**{
-                    key: tuple(round(value * new_scale) for value in values)
-                    for key, values in spacing.items()})
-        self.layout.fit_window(initial=False, ratio=ratio)
-        self.win.update_idletasks()
-        for key, page in self.layout.pages.items():
-            page._on_inner()
-            page.canvas.yview_moveto(scroll[key])
+        super()._sync_scale()
 
     def select_section(self, key):
         self.layout.select(key)
@@ -171,13 +126,10 @@ class SettingsWindow:
                 commit()
 
     def save_and_close(self):
-        self._commit_inputs()
-        self.app.save(True)
         self.close()
+        self.app.save(True, passive=True)
 
     def save_and_quit(self):
-        self._commit_inputs()
-        self.app.save(True)
         self.close()
         self.app.quit_app()
 
@@ -201,6 +153,8 @@ class SettingsWindow:
             self._closed = True
             self._export_cancel.set()
             self.app.application.tasks.invalidate(self._export_key)
+            if getattr(self.app, '_settings_window', None) is self:
+                self.app._settings_window = None
 
     def close(self):
         if getattr(self, '_closed', False):
@@ -224,13 +178,7 @@ class SettingsWindow:
                     self.win.after_cancel(job)
                 except tk.TclError:
                     pass
-        binding = getattr(self, '_scale_binding', None)
-        self._scale_binding = None
-        if binding:
-            try:
-                self.app.root.unbind('<<ClawBoardUIScaleChanged>>', binding)
-            except tk.TclError:
-                pass
+        self._unwatch_scale()
 
     def export_all(self):
         if runtime.NO_SAVE:
@@ -302,58 +250,45 @@ class SettingsWindow:
             if runtime.NO_SAVE:
                 self.app.tip('自测模式不会删除文件或改动开机自启')
                 return
-            application = self.app.application
-            was_listening = bool(self.app.st.get('listen'))
-            self.app.st['listen'] = False
-            application.invalidate_clipboard()
-            self._export_cancel.set()
-            application.tasks.invalidate(self._export_key)
-            timer = getattr(self.app, 'save_timer', None)
+            app = self.app
+            timer = getattr(app, 'save_timer', None)
             if timer:
-                self.app.root.after_cancel(timer)
-                self.app.save_timer = None
+                app.root.after_cancel(timer)
+                app.save_timer = None
             try:
-                # A previously accepted writer must finish before deletion;
-                # otherwise that old snapshot could recreate private history.
-                application.flush(timeout=5)
-            except Exception:
-                self.app.st['listen'] = was_listening
+                removed, failures = app.application.wipe_library()
+            except OSError:
                 if timer:
-                    self.app.save(True)
-                self.app.tip('清理已取消：待保存任务尚未完成，请稍后重试')
+                    app.save(True, passive=True)
+                app.tip('清理未开始，请检查数据目录和待保存任务后重试')
                 return
-            # 1) 关闭开机自启（清 HKCU\...\Run\ClawBoard）
+            self._export_cancel.set()
+            app.application.tasks.invalidate(self._export_key)
             try:
-                set_autostart(False)
-            except Exception:
-                pass
-            # 2) 清空内存里的数据
-            self.app.data['clip'] = []
-            self.app.data['groups'] = [{'name': '默认', 'items': []}]
-            self.app.data['gi'] = 0
-            self.app.data['search_history'] = []
-            self.app.data.pop('trash', None)
-            self.app.data['geom'] = None
-            application.search.clear()
-            application.mark_changed()
-            # 3) 删除数据文件与全部备份轮转
-            removed = 0
-            for p in (DATA_FILE, DATA_FILE + '.bak', DATA_FILE + '.bak.1',
-                      DATA_FILE + '.bak.2', DATA_FILE + '.tmp'):
-                try:
-                    if os.path.exists(p):
-                        os.remove(p)
-                        removed += 1
-                except Exception:
-                    pass
-            if not os.path.exists(DATA_FILE):
-                application.store.recovery_required = False
-                application.store.migration_pending = False
-            try:
-                self.app.render()
-            except Exception:
-                pass
-            self.app.tip('已彻底清理：删除 %d 个数据文件，已关闭开机自启' % removed)
+                autostart_disabled = set_autostart(False) and not get_autostart()[0]
+            except OSError:
+                autostart_disabled = False
+            self._paint_autostart()
+            listen = self._switches.get('listen')
+            if listen is not None:
+                self._paint_switch(listen, False)
+            app.close_preview()
+            app._projection.clear()
+            app._thumbnail_cache.clear()
+            app.search.set('')
+            if hasattr(app, '_trigger_engine'):
+                app._refresh_triggers()
+            app.render()
+            if failures or not autostart_disabled:
+                reasons = []
+                if failures:
+                    reasons.append('%d 个文件或目录未删除' % failures)
+                if not autostart_disabled:
+                    reasons.append('开机自启未关闭')
+                message = '清理未全部完成：' + '，'.join(reasons)
+            else:
+                message = '已彻底清理：删除 %d 个文件，已关闭开机自启' % removed
+            app.tip(message)
 
         self.app.confirm(
             '确定要彻底清理吗？此操作不可撤销：\n\n'
@@ -399,8 +334,7 @@ class SettingsWindow:
             self.app.tip('关闭按钮现在会%s' % ('隐藏到托盘' if value == 'hide' else '直接退出'))
 
         def menu():
-            m = tk.Menu(self.win, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                        activebackground=T['card_h'], activeforeground=T['fg'], font=self.font(FONT), relief='flat')
+            m = new_popup_menu(self.win, font=self.font(FONT))
             m.add_command(label='隐藏到托盘（继续后台监听）', command=lambda: setv('hide'))
             m.add_command(label='直接退出程序', command=lambda: setv('quit'))
             m.tk_popup(lb.winfo_rootx(), lb.winfo_rooty() + lb.winfo_height())
@@ -410,16 +344,19 @@ class SettingsWindow:
         self.row_label(r, '点标题栏关闭按钮时')
         paint()
 
+    @staticmethod
+    def _paint_switch(button, on):
+        button.configure(text='开' if on else '关',
+                         fg=T.get('on_acc', '#fff') if on else T['fg2'],
+                         bg=T['acc'] if on else T['card'])
+
     def row_switch(self, master, text, key, after=None):
         r = tk.Frame(master, bg=T['bg'])
         r.pack(fill='x', pady=5)
         st = self.app.st
 
         def paint():
-            on = bool(st.get(key))
-            lb.configure(text='开' if on else '关',
-                         fg=T.get('on_acc', '#fff') if on else T['fg2'],
-                         bg=T['acc'] if on else T['card'])
+            self._paint_switch(lb, bool(st.get(key)))
 
         def toggle():
             if key == 'listen':
@@ -530,12 +467,11 @@ class SettingsWindow:
         self.row_label(r, '主题')
 
     def set_theme(self, name):
+        self.close()
         self.app.st['theme'] = name
         self.app.save(True)
         set_theme(name)
         self.app.rebuild()
-        safe_release(self.win)
-        self.win.destroy()
 
     def row_hotkey(self, master):
         r = tk.Frame(master, bg=T['bg'])
@@ -547,21 +483,18 @@ class SettingsWindow:
         self.row_label(r, '全局唤起热键')
 
     def hk_menu(self, anchor):
-        m = tk.Menu(self.win, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                    activebackground=T['card_h'], activeforeground=T['fg'],
-                    font=self.font(FONT), relief='flat')
+        m = new_popup_menu(self.win, font=self.font(FONT))
         for label, val in self.HKS:
             m.add_command(label=label, command=lambda v=val: self.set_hk(v))
         m.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
 
     def set_hk(self, val):
+        self.close()
         self.app.st['hotkey'] = val
         self.app.save(True)
         self.app.apply_hotkey()
         self.app.rebuild()
         self.app.tip('热键已更新' if val != 'none' else '热键已关闭')
-        safe_release(self.win)
-        self.win.destroy()
 
     def row_int(self, master, text, key, lo=10, hi=5000, width=7):
         r = tk.Frame(master, bg=T['bg'])
@@ -604,7 +537,7 @@ class SettingsWindow:
         r.pack(fill='x', pady=5)
 
         def paint():
-            current = (self.app.st.get('bg_color') or '').strip().lower()
+            current = normalize_bg_color(self.app.st.get('bg_color'))
             lb.configure(text=next((name for name, color in self.BG_CHOICES
                                     if color.lower() == current), '默认'))
 
@@ -615,8 +548,7 @@ class SettingsWindow:
             self.app.tip('背景已更换' if color else '已恢复主题默认背景')
 
         def menu():
-            m = tk.Menu(self.win, tearoff=0, bg=T['panel'], fg=T['fg'], bd=0,
-                        activebackground=T['card_h'], activeforeground=T['fg'], font=self.font(FONT), relief='flat')
+            m = new_popup_menu(self.win, font=self.font(FONT))
             for name, color in self.BG_CHOICES:
                 m.add_command(label=name, command=lambda c=color: pick(c))
             m.tk_popup(lb.winfo_rootx(), lb.winfo_rooty() + lb.winfo_height())
@@ -658,14 +590,12 @@ class SettingsWindow:
         self._inputs[key] = entry
         return entry
 
+    def _paint_autostart(self):
+        self._paint_switch(self._autostart_switch, get_autostart()[0])
+
     def row_autostart_switch(self, master):
         r = tk.Frame(master, bg=T['bg'])
         r.pack(fill='x', pady=5)
-
-        def paint():
-            on, _ = get_autostart()
-            lb.configure(text='开' if on else '关', fg=T.get('on_acc', '#fff') if on else T['fg2'],
-                         bg=T['acc'] if on else T['card'])
 
         def toggle():
             if runtime.NO_SAVE:
@@ -673,14 +603,14 @@ class SettingsWindow:
                 return
             on, _ = get_autostart()
             success = set_autostart(not on)
-            paint()
+            self._paint_autostart()
             self.app.tip(('开机自启已开启' if not on else '开机自启已关闭')
                          if success else '开机自启设置失败（注册表不可写）')
 
-        lb = self.button(r, toggle, text='', width=5, font=self.font(FONT_B), pady=3)
-        lb.pack(side='right')
+        self._autostart_switch = self.button(r, toggle, text='', width=5, font=self.font(FONT_B), pady=3)
+        self._autostart_switch.pack(side='right')
         self.row_label(r, '开机自启（当前用户）')
-        paint()
+        self._paint_autostart()
         self.button(master, self.open_startup, text='打开启动快捷方式文件夹',
                     fg=T['fg2'], font=self.font(FONT_SM), padx=6, pady=4).pack(anchor='w', pady=(0, 6))
 
