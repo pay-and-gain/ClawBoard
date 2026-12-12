@@ -152,15 +152,20 @@ class Win32OwnershipTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('image_adapter_test',
                     ROOT / 'clawboard/image_win32.py')
         module = importlib.util.module_from_spec(spec)
-        # image_win32 复用 clipboard helper；单测必须同时替换该依赖，
-        # 不能只 fake 新建的 DLL，否则 helper 仍会操作已经导入的真实剪贴板。
+        # Replace both native imports so the same ownership checks run on Linux
+        # without Windows ctypes callbacks, and on Windows without the clipboard.
         clipboard = types.ModuleType('clawboard.clipboard')
         clipboard._write_own_marker = MagicMock(return_value=None)
         clipboard.clip_seq = user.GetClipboardSequenceNumber
+
         def acknowledge(sequence, marker):
             runtime.LAST_SEQ = runtime.LAST_WRITE_SEQ = sequence
+
         clipboard._ack_own_write = MagicMock(side_effect=acknowledge)
-        with patch.dict(sys.modules, {'clawboard.clipboard': clipboard}), \
+        windows_api = types.ModuleType('clawboard.windows_api')
+        windows_api.GMEM_MOVEABLE = 0x0002
+        with patch.dict(sys.modules, {'clawboard.clipboard': clipboard,
+                                      'clawboard.windows_api': windows_api}), \
              patch.object(ctypes, 'WinDLL',
                           lambda name, **kw: user if name == 'user32' else kernel,
                           create=True):
@@ -175,6 +180,7 @@ class Win32OwnershipTests(unittest.TestCase):
             self.assertTrue(module.write_clipboard_dib(bytes(40)))
             self.assertEqual(runtime.LAST_SEQ, 123)
             self.assertEqual(runtime.LAST_WRITE_SEQ, 123)
+            kernel.GlobalAlloc.assert_called_once_with(module.GMEM_MOVEABLE, 40)
             module._write_own_marker.assert_called_once_with()
             module._ack_own_write.assert_called_once_with(123, None)
             kernel.GlobalFree.assert_not_called()
