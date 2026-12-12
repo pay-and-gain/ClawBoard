@@ -23,13 +23,15 @@ def set_theme(name):
 
 
 def _rgb(c):
-    c = (c or '').lstrip('#')
-    if len(c) != 6:
+    c = c.strip().lstrip('#') if isinstance(c, str) else ''
+    if len(c) != 6 or any(ch not in '0123456789abcdefABCDEF' for ch in c):
         return None
-    try:
-        return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
-    except ValueError:
-        return None
+    return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def normalize_bg_color(color):
+    rgb = _rgb(color)
+    return '#%02x%02x%02x' % rgb if rgb is not None else ''
 
 
 def shade(c, k):
@@ -54,8 +56,8 @@ def apply_theme(st):
     用户只选一个背景色，剩下的面板/卡片/边框由它按比例推出来，
     文字色按背景深浅自动选 —— 免得选了白底却配白字。"""
     set_theme(st.get('theme', 'dark'))
-    c = (st.get('bg_color') or '').strip()
-    if not c or not _rgb(c):
+    c = normalize_bg_color(st.get('bg_color'))
+    if not c:
         return
     T['bg'] = c
     if is_dark(c):

@@ -1,6 +1,4 @@
 """Grouped settings layout; existing settings adapters still own each action."""
-import ctypes
-import math
 import tkinter as tk
 
 from clawboard.config import DATA_FILE, FONT, FONT_B, FONT_SM
@@ -76,11 +74,10 @@ class SettingsLayout:
         self._build_pages()
         for page in self.pages.values():
             page.bind_wheel_tree()
-            self._bind_focus_reveal(page.inner)
+            self.dialog._bind_focus_reveal(page.inner, page)
         self.select('general')
         self._bind_header_drag()
         self._make_grip()
-        self.fit_window()
 
     def _build_pages(self):
         d, app = self.dialog, self.dialog.app
@@ -179,33 +176,6 @@ class SettingsLayout:
         self.description.configure(text=description)
         self.win.after_idle(self.dialog.sc._on_inner)
 
-    def _bind_focus_reveal(self, widget):
-        for child in widget.winfo_children():
-            child.bind('<FocusIn>', self._reveal_focused, add='+')
-            self._bind_focus_reveal(child)
-
-    def _reveal_focused(self, event):
-        canvas = self.dialog.sc.canvas
-        canvas.update_idletasks()
-        extent = canvas.bbox('all')
-        if not extent:
-            return
-        top = canvas.canvasy(0)
-        y = event.widget.winfo_rooty() - canvas.winfo_rooty() + top
-        bottom = y + event.widget.winfo_height()
-        height = canvas.winfo_height()
-        desired = top
-        if y < top:
-            desired = y - self.dialog.scaled(8)
-        elif bottom > top + height:
-            desired = bottom - height + self.dialog.scaled(8)
-        if desired != top:
-            # ScrollFrame uses whole 24px units. Round toward visibility rather
-            # than let a small positive request round back to the old position.
-            step = max(1, int(canvas.cget('yscrollincrement')))
-            desired = (math.floor(desired / step) if desired < top else math.ceil(desired / step)) * step
-            canvas.yview_moveto(max(0, desired) / max(1, extent[3]))
-
     def _bind_header_drag(self):
         def start(event):
             self._drag = (event.x_root - self.win.winfo_x(), event.y_root - self.win.winfo_y())
@@ -213,7 +183,7 @@ class SettingsLayout:
         def move(event):
             if hasattr(self, '_drag'):
                 x, y = event.x_root - self._drag[0], event.y_root - self._drag[1]
-                self.win.geometry('%+d%+d' % (x, y))
+                self.win.geometry('+%d+%d' % (x, y))
 
         for widget in (self.dialog.bar, *self.dialog.bar.winfo_children()):
             widget.bind('<ButtonPress-1>', start)
@@ -236,35 +206,4 @@ class SettingsLayout:
         grip.bind('<B1-Motion>', resize)
 
     def fit_window(self, initial=True, ratio=1.0):
-        self.win.update_idletasks()
-        parent = self.dialog.app.root
-        px, py, pw, ph = parent.winfo_rootx(), parent.winfo_rooty(), parent.winfo_width(), parent.winfo_height()
-        area = (0, 0, parent.winfo_screenwidth(), parent.winfo_screenheight())
-        try:
-            from clawboard.windows_api import u32, MONITORINFO, MONITOR_DEFAULTTONEAREST
-            from clawboard.windows_geometry import top_hwnd
-            info = MONITORINFO()
-            info.cbSize = ctypes.sizeof(info)
-            monitor = u32.MonitorFromWindow(top_hwnd(parent if initial else self.win), MONITOR_DEFAULTTONEAREST)
-            if u32.GetMonitorInfoW(monitor, ctypes.byref(info)):
-                r = info.rcWork
-                area = (r.left, r.top, r.right, r.bottom)
-        except (ImportError, AttributeError, OSError):
-            pass
-        left, top, right, bottom = area
-        margin = self.dialog.scaled(8)
-        aw, ah = max(1, right - left - margin * 2), max(1, bottom - top - margin * 2)
-        width = min(aw, max(self.dialog.scaled(620), self.nav.winfo_reqwidth() + self.dialog.scaled(270), self.footer.winfo_reqwidth() + self.dialog.scaled(40)))
-        height = min(ah, max(self.dialog.scaled(540), self.nav.winfo_reqheight() + self.footer.winfo_reqheight() + self.dialog.scaled(90)))
-        x = max(left + margin, min(px + (pw - width) // 2, right - width - margin))
-        y = max(top + margin, min(py + (ph - height) // 2, bottom - height - margin))
-        if not initial:
-            width = min(aw, max(1, round(self.win.winfo_width() * ratio)))
-            height = min(ah, max(1, round(self.win.winfo_height() * ratio)))
-            x = max(left + margin, min(self.win.winfo_x(), right - width - margin))
-            y = max(top + margin, min(self.win.winfo_y(), bottom - height - margin))
-        self.win.minsize(1, 1)
-        self.win.geometry('%dx%d%+d%+d' % (width, height, x, y))
-        self.win.minsize(min(width, max(self.dialog.scaled(440), self.nav.winfo_reqwidth() + self.dialog.scaled(220),
-                                      self.footer.winfo_reqwidth() + self.dialog.scaled(40))),
-                         min(height, max(self.dialog.scaled(350), self.nav.winfo_reqheight() + self.footer.winfo_reqheight() + self.dialog.scaled(50))))
+        self.dialog._fit(initial=initial, ratio=ratio)

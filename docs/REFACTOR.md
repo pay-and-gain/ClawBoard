@@ -23,6 +23,7 @@
 | 剪贴板适配器 | `clipboard.py`、`image_win32.py`、`win32_snapshot.py`、`hotkey.py` | 原生读写、一次快照、热键/托盘消息和剪贴板变化通知 |
 | Tk 接线 | `tk_bridge.py`、`paste_adapter.py`、`data_adapter.py`、`system.py` | 把服务结果交给主窗口；数据、系统和粘贴的兼容入口 |
 | 界面 | `app.py`、`app_ui.py`、`app_geometry.py`、`tk_dpi.py`、`app_interact.py`、`widgets.py`、`vlist.py` | 布局、跨屏 DPI、窗口几何和交互；列表复用可见行控件 |
+| 公共弹窗与滚动条 | `scaled_dialog.py`、`popups.py`、`scrollbar.py` | 复用弹窗的工作区限制、缩放与滚动定位；浮窗按面板当前缩放和屏幕位置显示 |
 | 业务弹窗 | `settings_dialog.py`、`transform_dialog.py`、`export_dialog.py` | 设置、异步变换与导出；完整数据不从截断预览控件取回 |
 | 缩略图与数据资源 | `thumbnails.py`、`pinyin*.py` | 有界缩略图缓存、公共拼音聚合层与自动生成的数据分块 |
 
@@ -84,6 +85,7 @@ C 版使用 `ClawBoardC/storage_compat.h` 保留共享 JSON 的未知值和稳�
 | `query.py` | `clawboard.search` |
 | `clawboard.app_services` | `data_adapter` 与 `system` |
 | `clawboard.dialogs` | 三个独立 `*_dialog` 模块 |
+| `clawboard.widgets` 的浮窗和 `ThinBar` | 从 `popups.py`、`scrollbar.py` 重新导出原有类 |
 | `clawboard.win32` | `windows_*` 模块；保留替换点和可变 hook 状态的统一归属 |
 | `clawboard.pinyin_data` / `pinyin_phrase` | 分块聚合，继续导出完整 `PINYIN` / `PINYIN_PHRASE` 字典 |
 

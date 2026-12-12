@@ -11,7 +11,9 @@ import tkinter as tk
 from clawboard.config import FONT, FONT_B, FONT_SM, FONT_MONO, WHEEL_LINES, scaled
 from clawboard.theme import T
 from clawboard.popup_menu import new_popup_menu
-from clawboard.runtime import uid
+from clawboard.history import prepare_phrase
+from clawboard.scrollbar import ThinBar
+from clawboard.popups import CopyToast, ContentPreview, ImagePreview
 from clawboard.classify import preview
 
 
@@ -149,6 +151,9 @@ class Dialog:
             return
         out = [w.get('1.0', 'end-1c') if w is not None else v.get()
                for v, w in self.vars.values()]
+        validate = getattr(self, 'validate', None)
+        if validate is not None and not validate(out):
+            return
         self.result = out
         self._dispose()
         safe_release(self.win)
@@ -340,8 +345,8 @@ class SplitDialog:
             self._set_preview('没拆出任何内容', T['danger'])
             return
         g = self.app.cur_group()
-        for p in parts:
-            g['items'].insert(0, {'id': uid(), 'name': preview(p, 12), 'text': p})
+        records = [prepare_phrase(preview(part, 12), part) for part in reversed(parts)]
+        g['items'][0:0] = records
         self.app.save(True)
         self.app.tab = 'phrase'
         self.app.render()
@@ -395,116 +400,6 @@ class Tip:
             self.win = None
 
 
-class ThinBar(tk.Canvas):
-    """自绘细滑动条：没有两端箭头，滑块颜色看得见、拖得动。
-
-    直接实现 tk 的 yscrollcommand 协议，谁都能接：
-        canvas.configure(yscrollcommand=bar.set)
-    """
-
-    MIN_THUMB = 28          # 滑块最小高度，再短就抓不住了
-
-    def __init__(self, master, on_move, width=8, on_wheel=None):
-        tk.Canvas.__init__(self, master, width=width, bg=T['bg'],
-                           highlightthickness=0, bd=0)
-        self.on_move = on_move
-        self.w = width
-        self._first = 0.0
-        self._last = 1.0
-        self._grab = None       # 按住滑块时，记录鼠标相对滑块顶端的偏移
-        self._mode = 0          # 0 静默 1 悬停 2 拖动
-        self.bind('<Configure>', lambda e: self._draw())
-        self.bind('<Button-1>', self._press)
-        self.bind('<B1-Motion>', self._move)
-        self.bind('<ButtonRelease-1>', self._release)
-        self.bind('<Enter>', lambda e: self._paint(1))
-        self.bind('<Leave>', lambda e: self._paint(0))
-        if on_wheel:
-            self.bind('<MouseWheel>', on_wheel)
-
-    # ---------- tk Scrollbar 协议 ----------
-    def set(self, first, last):
-        first, last = float(first), float(last)
-        if abs(first - self._first) < 1e-6 and abs(last - self._last) < 1e-6:
-            return
-        self._first, self._last = first, last
-        self._draw()
-
-    def get(self):
-        return (self._first, self._last)
-
-    # ---------- 内部 ----------
-    def _geom(self):
-        """返回 (滑块顶端 y, 滑块高度, 轨道高度)"""
-        h = max(1, self.winfo_height())
-        span = max(0.0, min(1.0, self._last - self._first))
-        if span >= 0.9999:
-            return 0, h, h
-        th = max(self.MIN_THUMB, int(h * span))
-        y = int(self._first * (h - th) / (1.0 - span))
-        return y, th, h
-
-    def _draw(self):
-        # 窗口销毁瞬间仍可能收到 <Configure>，此时 canvas 已不能画了，直接放弃
-        try:
-            self.delete('all')
-            h = max(1, self.winfo_height())
-            # Per-window DPI refresh can resize this canvas after construction.
-            # Drawing at its initial width leaves a thin, misplaced thumb.
-            width = max(1, self.winfo_width())
-            self.create_rectangle(0, 0, width, h, fill=T['panel'], outline='')
-            y, th, _ = self._geom()
-            if th >= h:             # 内容不满一屏：只留一条淡轨道，不影响观感
-                return
-            if self._mode == 2:
-                col = T['acc']      # 拖动中
-            elif self._mode == 1:
-                col = T['fg']       # 悬停
-            else:
-                col = T['fg2']      # 静默也看得见
-            inset = min(1, width / 2)
-            self.create_rectangle(inset, y + 1, width - inset, y + th - 1, fill=col, outline='')
-        except tk.TclError:
-            pass
-
-    def _paint(self, mode):
-        if self._grab is not None:
-            self._mode = 2
-            return
-        self._mode = mode
-        self._draw()
-
-    def _press(self, e):
-        y, th, h = self._geom()
-        if th >= h:
-            return
-        if y <= e.y <= y + th:
-            self._grab = e.y - y            # 抓住滑块本体
-        else:
-            self._grab = th // 2            # 点轨道：滑块中心跟过来
-            self._move(e)
-        self._mode = 2
-        self._draw()
-
-    def _move(self, e):
-        if self._grab is None:
-            return
-        _, th, h = self._geom()
-        span = max(0.0, min(1.0, self._last - self._first))
-        if span >= 0.9999 or h - th <= 0:
-            return
-        y = max(0, min(h - th, e.y - self._grab))
-        first = y * (1.0 - span) / (h - th)
-        self._first = first
-        self._last = first + span
-        self._draw()
-        self.on_move(first)
-
-    def _release(self, e):
-        self._grab = None
-        self._paint(1)
-
-
 class ScrollFrame(tk.Frame):
     """可滚动容器：内容放 .inner。滚轮 + 右侧细滚动条，内层宽度自动跟随。"""
 
@@ -552,232 +447,3 @@ class ScrollFrame(tk.Frame):
         self._acc -= steps
         self.canvas.yview_scroll(-steps * WHEEL_LINES, 'units')
         return 'break'
-
-
-class CopyToast:
-    """复制提示浮窗（借鉴剪藏的果冻提示）。
-
-    复制内容后在屏幕角落弹一个小卡片：写明行数 / 字符数 + 内容预览，
-    淡入 → 停留 → 淡出，全程**不抢焦点**、不打断正在做的事。
-    面板正好占着右下角时自动改到左下角，避免遮挡（剪藏同款处理）。
-    """
-
-    W, H = 300, 84
-    GAP = 12
-
-    def __init__(self, app, lines, chars, text, ms=1800):
-        self.app = app
-        self.ms = ms
-        self.win = tk.Toplevel(app.root)
-        self.win.overrideredirect(True)
-        self.win.attributes('-topmost', True)
-        self.win.attributes('-alpha', 0.0)          # 从全透明开始淡入
-        self.win.configure(bg=T['line'])
-        box = tk.Frame(self.win, bg=T['panel'])
-        box.pack(fill='both', expand=True, padx=1, pady=1)
-        head = tk.Frame(box, bg=T['panel'])
-        head.pack(fill='x', padx=10, pady=(8, 0))
-        tk.Label(head, text='已复制', bg=T['panel'], fg=T['acc'],
-                 font=FONT_B).pack(side='left')
-        tk.Label(head, text='%d 行 · %d 字符' % (lines, chars), bg=T['panel'],
-                 fg=T['fg2'], font=FONT_SM).pack(side='right')
-        tk.Label(box, text=text, bg=T['panel'], fg=T['fg'], font=FONT_SM,
-                 anchor='w', justify='left').pack(fill='x', padx=10, pady=(4, 8))
-        x, y = self._pos()
-        self.win.geometry('%dx%d+%d+%d' % (self.W, self.H, x, y))
-        self._fade_in(0.0)
-
-    def _pos(self):
-        """贴**面板所在屏幕**的角落、并与面板错开一侧。
-
-        落点由 app.preview_corner 按面板所在显示器算好 —— 浮窗自己不再碰
-        winfo_screenwidth/height（那只是主屏，面板在副屏时预览会跑错屏）。
-        """
-        try:
-            return self.app.preview_corner(self.W, self.H)
-        except Exception:
-            return 12, 12
-
-    def _fade_in(self, a):
-        a = min(0.96, a + 0.16)
-        try:
-            self.win.attributes('-alpha', a)
-        except Exception:
-            return self._close()
-        if a < 0.96:
-            self.win.after(16, lambda: self._fade_in(a))
-        else:
-            self.win.after(self.ms, lambda: self._fade_out(0.96))
-
-    def _fade_out(self, a):
-        a -= 0.16
-        try:
-            self.win.attributes('-alpha', max(0.0, a))
-        except Exception:
-            return self._close()
-        if a > 0:
-            self.win.after(16, lambda: self._fade_out(a))
-        else:
-            self._close()
-
-    def _close(self):
-        try:
-            self.win.destroy()
-        except Exception:
-            pass
-
-
-class ContentPreview:
-    """选中即预览：在屏幕角落显示条目的**完整内容**。
-
-    借鉴剪藏（wincpl）的"角落完整预览"。面板里列表只显示截断的预览，
-    想看全文得右键；这里选中就直接在角落给出全文，长文本可滚动，
-    代码 / JSON 用等宽字体并保留缩进。
-
-    只读展示，不抢焦点；面板收起或隐藏时由 app 负责销毁。
-    """
-
-    W, H = 460, 340
-    GAP = 12
-
-    def __init__(self, app, text, kind='text', meta=''):
-        self.app = app
-        self.win = tk.Toplevel(app.root)
-        self.win.overrideredirect(True)
-        self.win.attributes('-topmost', True)
-        self.win.attributes('-alpha', 0.0)
-        self.win.configure(bg=T['line'])
-        box = tk.Frame(self.win, bg=T['panel'])
-        box.pack(fill='both', expand=True, padx=1, pady=1)
-        head = tk.Frame(box, bg=T['panel'])
-        head.pack(fill='x', padx=10, pady=(8, 4))
-        tk.Label(head, text='完整内容', bg=T['panel'], fg=T['acc'],
-                 font=FONT_B).pack(side='left')
-        if meta:
-            tk.Label(head, text=meta, bg=T['panel'], fg=T['fg2'],
-                     font=FONT_SM).pack(side='right')
-        # 文本区：只读 Text + 细滚动条（固定尺寸先 pack，见坑①）
-        wrap = tk.Frame(box, bg=T['panel'])
-        wrap.pack(fill='both', expand=True, padx=8, pady=(0, 8))
-        mono = kind in ('code', 'json')
-        self.txt = tk.Text(wrap, bg=T['card'], fg=T['fg'], bd=0, relief='flat',
-                           wrap='none' if mono else 'word',
-                           font=(FONT_MONO if mono else FONT),
-                           insertbackground=T['fg'], highlightthickness=0)
-        # 先 pack 滚动条占位，否则会被 Text 的 expand 挤成 1px（坑①）
-        bar = ThinBar(wrap, lambda f: self.txt.yview_moveto(f), width=8,
-                      on_wheel=self._wheel)
-        bar.pack(side='right', fill='y', padx=(4, 0))
-        self.txt.configure(yscrollcommand=bar.set)
-        self.txt.pack(side='left', fill='both', expand=True)
-        self._preview_text = text or ''
-        self._preview_offset = 0
-        self._insert_job = None
-        self._append_text_chunk()
-        self.txt.bind('<MouseWheel>', self._wheel)
-        x, y = self._pos()
-        self.win.geometry('%dx%d+%d+%d' % (self.W, self.H, x, y))
-        self._fade_in(0.0)
-
-    def _append_text_chunk(self):
-        self._insert_job = None
-        try:
-            self.txt.configure(state='normal')
-            chunk = self._preview_text[self._preview_offset:self._preview_offset + 16384]
-            self.txt.insert('end', chunk)
-            self._preview_offset += len(chunk)
-            self.txt.configure(state='disabled')
-            if self._preview_offset < len(self._preview_text):
-                self._insert_job = self.win.after(8, self._append_text_chunk)
-            else:
-                self._preview_text = ''
-        except tk.TclError:
-            self._preview_text = ''
-
-    def _wheel(self, e):
-        try:
-            self.txt.yview_scroll(-3 if e.delta > 0 else 3, 'units')
-        except Exception:
-            pass
-        return 'break'
-
-    def _pos(self):
-        """贴面板的另一侧角落，避免遮住面板自己（落点按**面板所在屏**算）。"""
-        try:
-            return self.app.preview_corner(self.W, self.H)
-        except Exception:
-            return 12, 12
-
-    def _fade_in(self, a):
-        a = min(0.96, a + 0.2)
-        try:
-            self.win.attributes('-alpha', a)
-        except Exception:
-            return
-        if a < 0.96:
-            self.win.after(14, lambda: self._fade_in(a))
-
-    def close(self):
-        try:
-            if getattr(self, '_insert_job', None):
-                self.win.after_cancel(self._insert_job)
-                self._insert_job = None
-            self.win.destroy()
-        except Exception:
-            pass
-
-
-class ImagePreview:
-    """图片条目的角落预览：加载 PNG 显示大图，太大则等比缩小。"""
-
-    W, H = 460, 340
-    GAP = 12
-
-    def __init__(self, app, image_path=None, meta='', *, data=None):
-        self.app = app
-        self.win = tk.Toplevel(app.root)
-        self.win.overrideredirect(True)
-        self.win.attributes('-topmost', True)
-        self.win.attributes('-alpha', 0.0)
-        self.win.configure(bg=T['line'])
-        box = tk.Frame(self.win, bg=T['panel'])
-        box.pack(fill='both', expand=True, padx=1, pady=1)
-        head = tk.Frame(box, bg=T['panel'])
-        head.pack(fill='x', padx=10, pady=(8, 4))
-        tk.Label(head, text='图片', bg=T['panel'], fg=T['acc'],
-                 font=FONT_B).pack(side='left')
-        if meta:
-            tk.Label(head, text=meta, bg=T['panel'], fg=T['fg2'],
-                     font=FONT_SM).pack(side='right')
-        self.img = tk.PhotoImage(data=data) if data is not None else tk.PhotoImage(file=image_path)
-        while self.img.width() > self.W or self.img.height() > self.H:
-            self.img = self.img.subsample(2, 2)
-        tk.Label(box, image=self.img, bg=T['card']).pack(fill='both', expand=True,
-                                                         padx=8, pady=(0, 8))
-        x, y = self._pos()
-        w = max(140, self.img.width() + 20)
-        h = max(100, self.img.height() + 44)
-        self.win.geometry('%dx%d+%d+%d' % (w, h, x, y))
-        self._fade_in(0.0)
-
-    def _pos(self):
-        """贴面板的另一侧角落（落点按**面板所在屏**算，不再自算 winfo_screen*）。"""
-        try:
-            return self.app.preview_corner(self.W, self.H)
-        except Exception:
-            return 12, 12
-
-    def _fade_in(self, a):
-        a = min(0.96, a + 0.2)
-        try:
-            self.win.attributes('-alpha', a)
-        except Exception:
-            return
-        if a < 0.96:
-            self.win.after(14, lambda: self._fade_in(a))
-
-    def close(self):
-        try:
-            self.win.destroy()
-        except Exception:
-            pass

@@ -581,9 +581,14 @@ class GeometryMixin(DpiMixin):
         拉到**离它最近**的显示器用。用户主动重置（无参：托盘菜单 command / 热键）
         仍固定回主屏：语义明确、可预期，符合「救命重置」的直觉。
         """
-        w, h = 340, 480
-        _, _, r, b = mon or self.primary_monitor()
-        self.root.geometry('%dx%d+%d+%d' % (w, h, r - w - 14, b - h - 62))
+        mw, mh = self.min_size()
+        w, h = max(mw, scaled(340)), max(mh, scaled(480))
+        if self.collapsed:
+            self.collapsed = self.st['collapsed'] = False
+            self.body.pack(fill='both', expand=True)
+        self.root.minsize(mw, mh)
+        l, t, r, b = mon or self.primary_monitor()
+        self.root.geometry('%dx%d+%d+%d' % (w, h, max(l, r - w - 14), max(t, b - h - 62)))
         self._user_pulled = True           # 用户主动找回面板 → 视为主动呼出
         if self.hidden:
             self._remember_foreground()
@@ -593,6 +598,7 @@ class GeometryMixin(DpiMixin):
         self.hidden = False
         self._edge_hidden = False
         self._edge_tick = 0
+        self.save(True, passive=True)
         self.render()
         self.tip('面板位置已重置')
 

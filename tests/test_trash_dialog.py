@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from clawboard.privacy import display_text
+from clawboard.scaled_dialog import ScrolledDialogMixin
 from clawboard.trash import TrashError
 
 
@@ -72,6 +73,7 @@ class TrashDialogTests(unittest.TestCase):
         self.calls = []
         self.runtime = SimpleNamespace(NO_SAVE=False)
         self.namespace = dict(datetime=datetime, runtime=self.runtime, TrashError=TrashError,
+            ScrolledDialogMixin=ScrolledDialogMixin,
             display_text=display_text, T=dict(fg2='#777', danger='#f00'),
             tk=SimpleNamespace(TclError=RuntimeError),
             messagebox=SimpleNamespace(askyesno=lambda *a, **kw: True))

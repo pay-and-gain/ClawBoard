@@ -46,13 +46,12 @@ class ImportWindow(BackupWindow):
         self._build()
         self._fit(initial=True)
         self._metrics = self._remember_metrics(self.win)
-        self._scale_binding = app.root.bind('<<ClawBoardUIScaleChanged>>',
-            lambda _: self._schedule('dpi', self._sync_scale), add='+')
+        self._watch_scale()
         self.win.bind('<Configure>', self._configured, add='+')
         self.win.bind('<Destroy>', self._destroyed, add='+')
         self.win.bind('<Escape>', lambda _: self.close())
         self.win.protocol('WM_DELETE_WINDOW', self.close)
-        self._schedule('dpi', self._sync_scale)
+        self._schedule_scale()
 
     def _build(self):
         footer = tk.Frame(self.win, bg=T['bg'])

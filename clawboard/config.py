@@ -83,6 +83,9 @@ RESIZE_ZONE = 6       # 窗口边缘"随意拉伸"热区宽度（px）：鼠标�
 MIN_W, MIN_H = 280, 340   # 面板最小尺寸。再小的话：标题栏 30 + 标签 32 + 工具条 36 一扣，
                           # 留给列表的宽度会被徽章/序号列吃掉，正文只剩几十像素 —— 看起来像"没有内容"
 MAX_TEXT = 200000    # 单条文本入库上限（字符）
+# The codec and native clipboard reader must enforce the same DIB bound.
+MAX_IMAGE_PIXELS = 64_000_000
+MAX_DIB_BYTES = MAX_IMAGE_PIXELS * 4 + 4096
 
 # 保留旧工具的导入兼容。邮箱识别和遮罩已改用 email_match 的线性扫描，不再按此值跳过。
 EMAIL_SCAN_MAXLEN = 10000
@@ -271,6 +274,9 @@ class AppState:
     _fx_supported: Optional[tuple] = None  # (圆角是否生效, 毛玻璃是否生效)，启动时探测一次
     _pv_job: Optional[str] = None          # 角落预览的防抖定时器 id
     _preview: Optional[object] = None      # 角落预览浮窗实例
+    _settings_window: Optional[object] = None
+    _tip_job: Optional[str] = None
+    _tip_font: Optional[object] = None
     _dpi_scale: float = 1.0
     _dpi_pending: Optional[float] = None
     _dpi_ready: bool = False              # 首次恢复的 geom 已是物理像素，不再乘一次屏幕比例。

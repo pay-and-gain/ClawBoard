@@ -12,6 +12,32 @@ from test_ui_ports import adapter_class
 
 
 class ExportDialogTests(unittest.TestCase):
+    def test_clicking_format_description_selects_format(self):
+        labels = {}
+
+        def make_label(parent, *, text, **options):
+            widget = Mock()
+            labels[text] = widget
+            return widget
+
+        fmt = Mock(get=lambda: 'txt')
+        dialog_type = adapter_class('clawboard/export_dialog.py', 'ExportDialog', {
+            'tk': SimpleNamespace(Toplevel=Mock(), Frame=Mock(), Label=make_label,
+                                  Button=Mock(), StringVar=lambda **kw: fmt),
+            'T': dict(bg='white', fg='black', fg2='gray', acc='blue', card_h='gray'),
+            'FONT': (), 'FONT_SM': (), 'FONT_B': (), 'scaled': int, 'Event': Event,
+            'dark_top': Mock(), 'ScrollFrame': Mock()})
+        dialog_type._fit_window = Mock()
+        dialog_type.paint = Mock()
+        dialog = dialog_type(SimpleNamespace(root=Mock(),
+            vlist=SimpleNamespace(items=[{'id': 'synthetic'}], multi=[])))
+        description = next(w for text, w in labels.items() if text.startswith('CSV（'))
+        button_event, callback = description.bind.call_args.args
+        self.assertEqual(button_event, '<Button-1>')
+        callback(None)
+        dialog.fmt.set.assert_called_once_with('csv')
+        self.assertEqual(dialog.paint.call_count, 2)
+
     def test_export_builds_a_single_index_and_copies_raw_records_in_view_order(self):
         class TrackedItems(list):
             iterations = 0

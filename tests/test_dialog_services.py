@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 from clawboard import exports
 from clawboard.dispatch import EventDispatcher
 from clawboard.history import HistoryService
+from clawboard.scaled_dialog import ScrolledDialogMixin
 from clawboard.tasks import WorkerTasks
 
 
@@ -33,6 +34,7 @@ def adapter_class(filename, name, namespace):
     namespace.setdefault('tk', types.SimpleNamespace(TclError=RuntimeError))
     namespace.setdefault('T', {'fg': '#111', 'fg2': '#777', 'danger': '#f00'})
     namespace.setdefault('safe_release', lambda widget: None)
+    namespace.setdefault('ScrolledDialogMixin', ScrolledDialogMixin)
     code = ast.Module(body=[cls], type_ignores=[])
     exec(compile(ast.fix_missing_locations(code), str(ROOT / 'clawboard' / filename), 'exec'), namespace)
     return namespace[name]

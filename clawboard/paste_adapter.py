@@ -9,9 +9,8 @@ from pathlib import Path
 from threading import Event
 import time
 
-from clawboard import runtime
+from clawboard import config, runtime
 from clawboard.classify import to_plain
-from clawboard.config import BASE_DIR
 from clawboard.tasks import WorkerTasks
 from clawboard.timefmt import now_ms
 from clawboard.trigger import is_supported_trigger_layout
@@ -223,7 +222,7 @@ class PasteBackend:
                            '' if pasted else '触发词替换未完成，内容已复制，请检查输入框后手动粘贴')
 
 
-def windows_backend():
+def windows_backend(image_store=None):
     # Imports stay at the adapter boundary. Tests of PasteBackend need neither
     # winreg nor a desktop, and codec imports remain platform independent.
     from clawboard.clipboard import clip_write, clip_write_files, looks_like_file_list, clip_seq
@@ -234,7 +233,7 @@ def windows_backend():
     from clawboard.windows_input import send_replacement
     from clawboard.windows_layout import keyboard_layout
     from clawboard.windows_focus import can_send_input
-    images = ImageStore(Path(BASE_DIR) / 'images')
+    images = image_store if image_store is not None else ImageStore(Path(config.BASE_DIR) / 'images')
     return PasteBackend(write_text=clip_write, write_files=clip_write_files,
                         looks_files=looks_like_file_list, write_image=write_clipboard_dib,
                         read_image=images.read, decode_image=png_to_dib,
@@ -260,7 +259,7 @@ class PasteMixin:
             self._paste_token = 0
             self._paste_yields = set()
         if getattr(self, '_paste_backend', None) is None:
-            self._paste_backend = windows_backend()
+            self._paste_backend = windows_backend(self.application.image_store)
 
     def write_clip(self, text):
         """Synchronous compatibility entry; queued paste uses the backend directly."""

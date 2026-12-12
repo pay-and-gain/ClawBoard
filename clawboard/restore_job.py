@@ -23,6 +23,8 @@ import uuid
 
 JOB_VERSION = 1
 JOB_TTL = 15 * 60
+_TERMINAL_RETENTION = 7 * 24 * 60 * 60
+_TERMINAL_SUFFIXES = ('', '.running', '.cancel', '.result.seen')
 MUTEX_NAME = 'ClawBoard_SingleInstance_Mutex'
 _UUID_FILE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$')
 _SHA256 = re.compile(r'^[0-9a-fA-F]{64}$')
@@ -419,25 +421,57 @@ def run_restore_job(job_path, base_dir, *, wait_parent=None, lease=None,
     return result
 
 
+def _read_result(path, job_id):
+    report = _read_json(path)
+    completed = report.get('completed_at')
+    if (type(report.get('version')) is not int or report['version'] != JOB_VERSION
+            or report.get('job_id') != job_id
+            or report.get('status') not in ('success', 'error', 'cancelled')
+            or type(completed) not in (int, float) or not math.isfinite(completed)):
+        raise RestoreJobError()
+    return report
+
+
+def _prune_restore_history(directory):
+    cutoff = time.time() - _TERMINAL_RETENTION
+    for seen in directory.glob('*.json.result.seen'):
+        name = seen.name.removesuffix('.result.seen')
+        if not _UUID_FILE.fullmatch(name):
+            continue
+        # A consumed, valid report proves the helper finished. Old .running
+        # or .cancel files by themselves cannot establish that.
+        if os.path.lexists(directory / (name + '.result')):
+            continue
+        try:
+            if _plain(seen).st_mtime >= cutoff or _read_result(seen, name[:-5])['completed_at'] >= cutoff:
+                continue
+            # Leave the terminal marker until all matching old sidecars are
+            # gone. A later startup can retry cleanup if a file was locked.
+            paths = [directory / (name + suffix) for suffix in _TERMINAL_SUFFIXES]
+            present = [path for path in paths if os.path.lexists(path)]
+            if any(_plain(path).st_mtime >= cutoff for path in present):
+                continue
+            for path in present:
+                path.unlink()
+        except (OSError, RestoreJobError):
+            continue
+
+
 def consume_restore_result(base_dir):
-    """交付最新一条结果一次；只标记合法结果，绝不删除未知目录内容。"""
+    """交付最新一条结果一次，并清理过期的已消费票据。"""
     try:
         directory = _job_directory(base_dir)
     except (OSError, RestoreJobError):
         return None
+    _prune_restore_history(directory)
     reports = []
     for candidate in directory.glob('*.json.result'):
         name = candidate.name[:-len('.result')]
         if not _UUID_FILE.fullmatch(name):
             continue
         try:
-            report = _read_json(candidate)
-            completed = report.get('completed_at')
-            if (report.get('version') != JOB_VERSION or report.get('job_id') != name[:-5]
-                    or report.get('status') not in ('success', 'error', 'cancelled')
-                    or type(completed) not in (int, float) or not math.isfinite(completed)):
-                continue
-            reports.append((completed, candidate.name, candidate, report))
+            report = _read_result(candidate, name[:-5])
+            reports.append((report['completed_at'], candidate.name, candidate, report))
         except (OSError, RestoreJobError):
             continue
     if not reports:

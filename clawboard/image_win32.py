@@ -4,7 +4,10 @@ import ctypes
 from ctypes import wintypes
 
 from clawboard.clipboard import _write_own_marker, _ack_own_write, clip_seq
-from clawboard.image import CF_DIB, GMEM_MOVEABLE, MAX_DIB_BYTES
+from clawboard.config import MAX_DIB_BYTES
+from clawboard.windows_api import GMEM_MOVEABLE
+
+CF_DIB = 8
 
 u32 = ctypes.WinDLL('user32', use_last_error=True)
 k32 = ctypes.WinDLL('kernel32', use_last_error=True)

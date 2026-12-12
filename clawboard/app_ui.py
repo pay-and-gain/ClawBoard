@@ -43,6 +43,7 @@ class UiMixin:
         # 标题占满剩余宽度：整条标题栏（除了右边三个按钮）都是双击折叠的热区
         self.title_lb = tk.Label(self.bar, text=self._default_title(), bg=T['panel'],
                                  fg=T['fg'], font=FONT_TITLE, anchor='w')
+        self.title_lb.bind('<Destroy>', lambda _: self._cancel_tip(), add='+')
         # 按钮必须先 pack：pack 按调用顺序分配空间，标题带 expand=True 后 pack 的话
         # 会把按钮挤成 1px（和之前滚动条被挤成 1px 是同一个坑）
         self._bar_btns = []
@@ -277,18 +278,48 @@ class UiMixin:
 
     def tip(self, text):
         # 提示太长会把标题栏顶满、盖到右侧按钮上，按可用宽度截断
+        self._cancel_tip()
+        title = self.title_lb
         t = text or ''
-        avail = max(80, self.title_lb.winfo_width() - 40)
         try:
-            f = tkfont.Font(font=FONT_TITLE)
-            while t and f.measure(t) > avail:
-                t = t[:-1]
-            if t != (text or ''):
-                t = t.rstrip() + '…'
-        except Exception:
-            t = t[:18]
-        self.title_lb.configure(text=t)
-        self.root.after(2500, lambda: self.title_lb.configure(text=self._default_title()))
+            if not title.winfo_exists():
+                return
+            if getattr(self, '_tip_font', None) is None:
+                self._tip_font = tkfont.Font(root=self.root, font=FONT_TITLE)
+            avail = max(80, title.winfo_width() - 40)
+            if self._tip_font.measure(t) > avail:
+                # Bound each font measurement even for large clipboard errors.
+                lo, hi = 0, min(len(t), avail)
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if self._tip_font.measure(t[:mid] + '…') <= avail:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                t = t[:lo].rstrip() + '…'
+            title.configure(text=t)
+
+            def restore():
+                if self._tip_job != job:
+                    return
+                self._tip_job = None
+                try:
+                    if title.winfo_exists():
+                        title.configure(text=self._default_title())
+                except tk.TclError:
+                    pass
+
+            self._tip_job = job = self.root.after(2500, restore)
+        except tk.TclError:
+            pass
+
+    def _cancel_tip(self):
+        job, self._tip_job = getattr(self, '_tip_job', None), None
+        if job:
+            try:
+                self.root.after_cancel(job)
+            except tk.TclError:
+                pass
 
     def _default_title(self):
         readonly = bool(getattr(getattr(self, '_store', None), 'recovery_required', False))

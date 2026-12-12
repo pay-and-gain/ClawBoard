@@ -262,11 +262,12 @@ def recommend(text):
         return []
     s = text or ''
     out = []
-    try:
-        json.loads(s)
-        out += ['jsonfmt', 'jsonmin']
-    except Exception:
-        pass
+    if s.lstrip()[:1] in ('{', '['):
+        try:
+            if isinstance(json.loads(s), (dict, list)):
+                out += ['jsonfmt', 'jsonmin']
+        except (ValueError, RecursionError):
+            pass
     if re.search(r'<[a-z/]', s, re.I):
         out.append('deformat')
     if re.search(r'https?://', s):

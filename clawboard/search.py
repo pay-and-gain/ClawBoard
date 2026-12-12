@@ -320,16 +320,21 @@ def compile_pred(cond, cache=None):
         if any(t in direct for t in not_terms):
             return False
         missing = [t for t in terms if t not in direct]
-        # ASCII 没有可转换的汉字，拼音结果只会重复原文。
-        if text.isascii():
+        if text.isascii() and name.isascii():
             return not missing
         if not missing and not not_terms:
             return True
-        derived = (cache.get(text) if cache is not None else
-                   _derive_pinyin(text, lambda value: (to_pinyin(value),
-                                                       to_pinyin_initials(value))))
-        return (all(t in derived for t in missing)
-                and not any(t in derived for t in not_terms))
+        for field in (text, name):
+            if field.isascii():
+                continue
+            derived = (cache.get(field) if cache is not None else
+                       _derive_pinyin(field, lambda part: (to_pinyin(part), to_pinyin_initials(part))))
+            if any(term in derived for term in not_terms):
+                return False
+            missing = [term for term in missing if term not in derived]
+            if not missing and not not_terms:
+                return True
+        return not missing
     return pred
 
 

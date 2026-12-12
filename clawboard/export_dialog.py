@@ -57,13 +57,14 @@ class ExportDialog:
             r.pack(fill='x', pady=2)
             dot = tk.Label(r, text='○', bg=T['bg'], fg=T['fg2'], font=FONT, cursor='hand2')
             dot.pack(side='left')
-            tk.Label(r, text=label, bg=T['bg'], fg=T['fg'], font=FONT_SM,
-                     cursor='hand2').pack(side='left')
+            description = tk.Label(r, text=label, bg=T['bg'], fg=T['fg'], font=FONT_SM,
+                                   cursor='hand2')
+            description.pack(side='left')
 
             def pick(_, v=v):
                 self.fmt.set(v)
                 self.paint()
-            for w in (dot, r):
+            for w in (dot, description, r):
                 w.bind('<Button-1>', pick)
             r._dot = dot
             r._v = v

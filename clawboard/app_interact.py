@@ -11,8 +11,10 @@ InteractionMixin：on_click_item / on_menu_item / on_hover_item / toggle_fav / s
              on_search_return / search_menu / clear_history / select_all_visible /
              open_query_help / current_target_text / open_transform / open_export。
 """
+from tkinter import messagebox
+
 from clawboard import runtime
-from clawboard.runtime import uid
+from clawboard.history import prepare_phrase
 from clawboard.classify import human_size, preview
 from clawboard.privacy import display_text
 from clawboard.paste_adapter import PasteMixin
@@ -30,27 +32,48 @@ import query as Q          # F3 查询解析器（独立模块，可单测）
 
 class PhraseMixin:
     # ---------- 常用语 ----------
+    def _check_phrase_trigger(self, trigger, current=None):
+        if trigger and any(item is not current and isinstance(item.get('trigger'), str)
+                           and item['trigger'].strip() == trigger
+                           for group in self.data['groups'] for item in group['items']):
+            self.tip('触发词已被其他常用语使用，请修改或留空')
+            return False
+        return True
+
+    def _validate_phrase_dialog(self, trigger, dialog, current=None):
+        if self._check_phrase_trigger(trigger.strip(), current):
+            return True
+        messagebox.showwarning('触发词已占用', '该触发词已被其他常用语使用，请修改或留空。',
+                               parent=dialog.win)
+        return False
+
     def add_phrase(self):
         init = clip_read() or ''
 
         def done(v):
             if v and v[2].strip():
                 self.push_phrase(v[0].strip(), v[2], (v[1] or '').strip())
-        Dialog(self.root, '新增常用语',
-               [('名称（可留空）', '', False), ('触发词（可留空）', '', False),
-                ('内容', init, True)], on_ok=done).show(400, 340)
+        dialog = Dialog(self.root, '新增常用语',
+                        [('名称（可留空）', '', False), ('触发词（可留空）', '', False),
+                         ('内容', init, True)], on_ok=done)
+        dialog.validate = lambda values: self._validate_phrase_dialog(values[1], dialog)
+        dialog.show(400, 340)
 
     def save_as_phrase(self, text):
         def done(v):
             if v and v[2].strip():
                 self.push_phrase(v[0].strip(), v[2], (v[1] or '').strip())
-        Dialog(self.root, '存为常用语',
-               [('名称（可留空）', preview(text, 20), False), ('触发词（可留空）', '', False),
-                ('内容', text, True)], on_ok=done).show(400, 340)
+        dialog = Dialog(self.root, '存为常用语',
+                        [('名称（可留空）', preview(text, 20), False), ('触发词（可留空）', '', False),
+                         ('内容', text, True)], on_ok=done)
+        dialog.validate = lambda values: self._validate_phrase_dialog(values[1], dialog)
+        dialog.show(400, 340)
 
     def push_phrase(self, name, text, trigger=''):
-        self.cur_group()['items'].insert(0, {'id': uid(), 'name': name, 'text': text,
-                                             'trigger': trigger})
+        trigger = (trigger or '').strip()
+        if not self._check_phrase_trigger(trigger):
+            return
+        self.cur_group()['items'].insert(0, prepare_phrase(name, text, trigger))
         self.save(True)
         self.tab = 'phrase'
         self.render()
@@ -64,15 +87,20 @@ class PhraseMixin:
 
         def done(v):
             if v and v[0].strip():
+                trigger = (v[1] or '').strip()
+                if not self._check_phrase_trigger(trigger, it):
+                    return
                 self.application.history.replace_text(it, v[0])
-                it['trigger'] = (v[1] or '').strip()
+                it['trigger'] = trigger
                 self.save(True)
                 self.render()
                 if hasattr(self, '_trigger_engine'):
                     self._refresh_triggers()
-        Dialog(self.root, '编辑内容',
-               [('内容', it['text'], True), ('触发词（可留空）', it.get('trigger') or '', False)],
-               on_ok=done).show(400, 280)
+        dialog = Dialog(self.root, '编辑内容',
+                        [('内容', it['text'], True), ('触发词（可留空）', it.get('trigger') or '', False)],
+                        on_ok=done)
+        dialog.validate = lambda values: self._validate_phrase_dialog(values[1], dialog, it)
+        dialog.show(400, 280)
 
     def rename_phrase(self, cid):
         it = self.find(cid, 'phrase')
@@ -387,7 +415,13 @@ class InteractionMixin(PhraseMixin, PasteMixin, RecycleMixin):
 
     # ---------- 设置 ----------
     def open_settings(self):
-        SettingsWindow(self)
+        current = getattr(self, '_settings_window', None)
+        if current is not None and current._alive():
+            current.win.deiconify()
+            current.win.lift()
+            current.win.focus_force()
+            return
+        self._settings_window = SettingsWindow(self)
 
     # ---------- 命令面板（Ctrl+Shift+P） ----------
     def open_command_palette(self):
