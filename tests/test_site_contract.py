@@ -6,9 +6,14 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
-DOCS = Path(__file__).resolve().parents[1] / 'docs'
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools.build_release import version
+
+DOCS = ROOT / 'docs'
 SOURCE = (DOCS / 'index.html').read_text(encoding='utf-8')
 REPO = 'https://github.com/pay-and-gain/ClawBoard'
 SHOTS = {f'images/v4-{name}.png' for name in
@@ -109,12 +114,20 @@ class SiteContractTests(unittest.TestCase):
                 self.assertTrue(isinstance(value, str) and value.strip(), (lang, key))
 
     def test_release_docs_and_privacy(self):
-        for file in ('ClawBoard-4.0.0-portable.zip', 'ClawBoard-4.0.0-setup.exe',
-                     'ClawBoard-4.0.0-windows.zip', 'SHA256SUMS.txt'):
-            self.assertIn(f'{REPO}/releases/download/v4.0.0/{file}', self.links)
+        current = version()
+        tag = f'v{current}'
+        self.assertIn(f'Windows <b>{tag}</b>', SOURCE)
+        assets = {f'ClawBoard-{current}-{suffix}' for suffix in
+                  ('portable.zip', 'setup.exe', 'windows.zip')}
+        assets.add('SHA256SUMS.txt')
+        downloads = f'{REPO}/releases/download/'
+        self.assertEqual({url for url in self.links if url and url.startswith(downloads)},
+                         {f'{downloads}{tag}/{file}' for file in assets})
         for path in ('docs/getting-started.md', 'docs/WINDOWS_VALIDATION.md',
                      'CHANGELOG.md', 'docs/maintenance/HANDOFF.md'):
-            self.assertIn(f'{REPO}/blob/v4.0.0/{path}', self.links)
+            self.assertIn(f'{REPO}/blob/{tag}/{path}', self.links)
+        self.assertIn(f"'{REPO}/blob/{tag}/docs/getting-started'", self.js)
+        self.assertEqual(set(re.findall(re.escape(REPO) + r'/blob/([^/]+)/', SOURCE)), {tag})
         self.assertIn(REPO, self.links)
         self.assertIn("english ? '.en' : ''", self.js)
         self.assertIn({'name': 'referrer', 'content': 'no-referrer'}, self.page.elements('meta'))

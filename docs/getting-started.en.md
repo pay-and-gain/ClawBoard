@@ -1,4 +1,4 @@
-# ClawBoard v4 guide
+# ClawBoard v4.1.0 guide
 
 [简体中文](getting-started.md) | **English** · [Back to the project](../README.en.md)
 
@@ -8,11 +8,11 @@ The app currently uses Chinese labels: **设置** = Settings, **数据** = Data,
 
 ## 1. Download and start
 
-Choose a package on the [v4.0.0 release page](https://github.com/pay-and-gain/ClawBoard/releases/tag/v4.0.0). Packaged builds do not require Python.
+Choose a package on the [v4.1.0 release page](https://github.com/pay-and-gain/ClawBoard/releases/tag/v4.1.0). Packaged builds do not require Python.
 
-- [Portable](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-portable.zip): extract the entire archive into a writable folder and run `ClawBoard.exe`. Keep existing data beside the executable.
-- [Installer](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-setup.exe): follow the setup wizard; a desktop shortcut is optional.
-- [Complete sharing bundle](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-windows.zip): portable build, installer, instructions and checksums.
+- [Portable](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-portable.zip): extract the entire archive into a writable folder and run `ClawBoard.exe`. Keep existing data beside the executable.
+- [Installer](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-setup.exe): follow the setup wizard; a desktop shortcut is optional.
+- [Complete sharing bundle](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-windows.zip): portable build, installer, instructions and checksums.
 
 The app normally runs in the tray. Press **Ctrl+Shift+V** to show or hide the panel. Expand hidden taskbar icons if its tray icon is not visible.
 
@@ -115,7 +115,7 @@ Uninstall keeps data by default, including silent uninstall. Running the app cre
 ## 7. Privacy and input limits
 
 - JSON, images, exports and backups are **unencrypted**. Display masking affects the interface only. Exclusions, private markers and sensitive-content detection cannot catch every secret.
-- Masking and skipping detected sensitive content are separate settings. Disable monitoring to pause capture. Detection can miss secrets. The original v4.0.0 package has an email-scanning length limit; a subsequent local source patch removes that limit. See the [patch handoff](maintenance/PRIVACY_PATCH.md) for its delivery status.
+- New libraries show original text by default. Enable masking under Settings → Privacy (设置 → 隐私 → 遮挡敏感内容). Existing preferences are preserved. v4.1.0 removes the length limit on email scanning. The separate 敏感内容不入库 switch skips saving detected items. Turn off monitoring to pause capture.
 - Capture, search and transformations run locally. The default GitHub update check can be disabled; it only notifies you and opens a download page.
 - Triggers expand only under a **separate standard US keyboard layout**. Microsoft Pinyin in English mode is still an IME and does not expand; Chinese copy/search and phrase clicks remain usable.
 - Elevated destinations and targets with unknown privileges do not receive automatic keystrokes. Paste manually with Ctrl+V after copying. Apps may also reject focus or input.

@@ -1,4 +1,4 @@
-# ClawBoard v4 使用指南
+# ClawBoard v4.1.0 使用指南
 
 **简体中文** | [English](getting-started.en.md) · [返回项目](../README.md)
 
@@ -6,11 +6,11 @@
 
 ## 1. 下载和启动
 
-打开 [v4.0.0 发布页](https://github.com/pay-and-gain/ClawBoard/releases/tag/v4.0.0)，任选一种方式；打包版均无需安装 Python。
+打开 [v4.1.0 发布页](https://github.com/pay-and-gain/ClawBoard/releases/tag/v4.1.0)，任选一种方式；打包版均无需安装 Python。
 
-- [便携包](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-portable.zip)：完整解压到可写文件夹，运行 `ClawBoard.exe`。已有资料应与 exe 同层。
-- [安装包](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-setup.exe)：按安装向导操作，桌面快捷方式可选。
-- [完整分享包](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-windows.zip)：便携程序、安装包、说明和校验清单，便于转发。
+- [便携包](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-portable.zip)：完整解压到可写文件夹，运行 `ClawBoard.exe`。已有资料应与 exe 同层。
+- [安装包](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-setup.exe)：按安装向导操作，桌面快捷方式可选。
+- [完整分享包](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-windows.zip)：便携程序、安装包、说明和校验清单，便于转发。
 
 程序启动后通常在托盘后台运行。按 **Ctrl+Shift+V** 显示面板，再按一次隐藏；如果看不到图标，展开任务栏右侧的隐藏图标。
 
@@ -113,7 +113,7 @@
 ## 7. 隐私与输入限制
 
 - JSON、图片、导出与备份**未加密**，显示遮罩只影响界面。忽略名单、私密标记和敏感识别不能保证拦截所有机密内容。
-- “敏感显示打码”和“识别后不保存”是两种设置。需要停止采集时关闭监听；规则可能漏检。原v4.0.0发行包对超长文字的邮箱识别有长度限制，后续本地源码补丁已移除此限制，具体状态见[小补丁交接](maintenance/PRIVACY_PATCH.md)。
+- 新资料库默认按原文显示。可在“设置 → 隐私”开启“遮挡敏感内容”，已有资料库保留原设置。v4.1.0 取消了长文本邮箱识别的长度限制。“敏感内容不入库”单独控制是否保存命中记录。要暂停采集，请关闭监听。
 - 采集、搜索和变换在本机进行。默认更新检查访问GitHub，可在设置关闭；只通知并打开下载页。
 - 触发词只在**独立标准US键盘布局**展开。微软拼音切到“英”仍属于输入法，不自动展开；中文复制、搜索和点击常用语继续可用。
 - 管理员目标或无法确认权限的窗口不自动发键，复制后手动Ctrl+V。目标应用也可能拒绝焦点或输入。

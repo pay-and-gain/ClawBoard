@@ -4,7 +4,7 @@
 
 让复制过的内容，随时找得到、用得上。ClawBoard 是 Windows 上的剪贴板历史与常用语面板：热键唤起，搜索，选择后粘贴。
 
-[下载 v4.0.0](https://github.com/pay-and-gain/ClawBoard/releases/tag/v4.0.0) · [三分钟上手](docs/getting-started.md) · [界面与功能](https://pay-and-gain.github.io/ClawBoard/) · [更新记录](CHANGELOG.md)
+[下载 v4.1.0](https://github.com/pay-and-gain/ClawBoard/releases/tag/v4.1.0) · [三分钟上手](docs/getting-started.md) · [界面与功能](https://pay-and-gain.github.io/ClawBoard/) · [更新记录](CHANGELOG.md)
 
 <p align="center">
   <img src="https://pay-and-gain.github.io/ClawBoard/images/v4-main.png" alt="ClawBoard v4 快速面板，使用合成示例资料" width="420">
@@ -16,11 +16,11 @@
 
 | 下载 | 适合什么情况 |
 |---|---|
-| [ClawBoard-4.0.0-portable.zip](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-portable.zip) | 解压即用，资料与程序同层 |
-| [ClawBoard-4.0.0-setup.exe](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-setup.exe) | 使用安装向导、开始菜单和卸载入口 |
-| [ClawBoard-4.0.0-windows.zip](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-windows.zip) | 便携版、安装包、说明与校验清单，便于转发 |
+| [ClawBoard-4.1.0-portable.zip](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-portable.zip) | 解压即用，资料与程序同层 |
+| [ClawBoard-4.1.0-setup.exe](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-setup.exe) | 使用安装向导、开始菜单和卸载入口 |
+| [ClawBoard-4.1.0-windows.zip](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-windows.zip) | 便携版、安装包、说明与校验清单，便于转发 |
 
-[发布附件 SHA256 清单](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/SHA256SUMS.txt)
+[发布附件 SHA256 清单](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/SHA256SUMS.txt)
 
 1. 在其他应用复制一段文字。
 2. 回到输入位置，按 **Ctrl+Shift+V** 唤起面板。
@@ -66,7 +66,7 @@
 
 **便携资料跟着 exe 走。** 可写目录中，`ClawBoard数据.json` 和 `images/` 与 `ClawBoard.exe` 同层；目录不可写时回退到 `%APPDATA%\ClawBoard`。在托盘“关于”查看实际位置。升级前正常退出并完整备份，只替换 exe，保留现有资料目录。
 
-**资料未加密。** JSON、图片、导出和备份保存原文，显示遮罩不等于加密。私密标记、忽略名单和敏感识别都有边界。采集、搜索与变换在本机进行；默认更新检查访问 GitHub，可关闭，只提示并打开下载页。
+**资料未加密。** 新资料库默认关闭遮罩，可在“设置 → 隐私”开启。JSON、图片、导出和备份保存原文，显示遮罩不等于加密。私密标记、忽略名单和敏感识别都有边界。采集、搜索与变换在本机进行；默认更新检查访问 GitHub，可关闭，只提示并打开下载页。
 
 **自动输入有边界。** 管理员或无法确认权限的目标需要手动 Ctrl+V。触发词仅在独立标准 US 键盘布局展开；微软拼音的“中”“英”模式及其他/未知布局暂停展开，中文复制、搜索和点击常用语仍可使用。程序关闭或快速连续复制时，不保证留住每一个中间状态。
 
@@ -77,7 +77,7 @@
 Windows 10/11，Python 3.10+，安装 Python 时包含 Tcl/Tk。运行时仅使用 Python 标准库、tkinter 与 ctypes/Win32，无需 pip 依赖；Python 与较精简的 [C 版](ClawBoardC/)共用兼容 JSON 格式。
 
 ```powershell
-git clone --branch v4.0.0 https://github.com/pay-and-gain/ClawBoard.git
+git clone --branch v4.1.0 https://github.com/pay-and-gain/ClawBoard.git
 cd ClawBoard
 python ClawBoard.py
 python tests/_t44.py

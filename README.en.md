@@ -4,7 +4,7 @@
 
 Find what you copied and use it again. ClawBoard is a Windows clipboard history and phrase panel: open it with a hotkey, search, then select an item to paste.
 
-[Download v4.0.0](https://github.com/pay-and-gain/ClawBoard/releases/tag/v4.0.0) · [Getting started](docs/getting-started.en.md) · [Feature tour](https://pay-and-gain.github.io/ClawBoard/) · [Changelog](CHANGELOG.md)
+[Download v4.1.0](https://github.com/pay-and-gain/ClawBoard/releases/tag/v4.1.0) · [Getting started](docs/getting-started.en.md) · [Feature tour](https://pay-and-gain.github.io/ClawBoard/) · [Changelog](CHANGELOG.md)
 
 <p align="center">
   <img src="https://pay-and-gain.github.io/ClawBoard/images/v4-main.png" alt="ClawBoard v4 quick panel with synthetic sample content" width="420">
@@ -16,11 +16,11 @@ Packaged builds do not require Python. Extract the complete portable archive int
 
 | Download | Use it for |
 |---|---|
-| [ClawBoard-4.0.0-portable.zip](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-portable.zip) | Extract and run; data stays beside the executable |
-| [ClawBoard-4.0.0-setup.exe](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-setup.exe) | Setup wizard, Start menu and uninstall entry |
-| [ClawBoard-4.0.0-windows.zip](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-windows.zip) | Portable build, installer, instructions and checksums for sharing |
+| [ClawBoard-4.1.0-portable.zip](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-portable.zip) | Extract and run; data stays beside the executable |
+| [ClawBoard-4.1.0-setup.exe](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-setup.exe) | Setup wizard, Start menu and uninstall entry |
+| [ClawBoard-4.1.0-windows.zip](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/ClawBoard-4.1.0-windows.zip) | Portable build, installer, instructions and checksums for sharing |
 
-[Release asset SHA256 checksums](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/SHA256SUMS.txt)
+[Release asset SHA256 checksums](https://github.com/pay-and-gain/ClawBoard/releases/download/v4.1.0/SHA256SUMS.txt)
 
 1. Copy some text in another application.
 2. Return to your input field and press **Ctrl+Shift+V**.
@@ -66,7 +66,7 @@ Ordinary JSON exports contain no image bodies. Entries with missing images canno
 
 **Portable data follows the executable.** In a writable folder, `ClawBoard数据.json` and `images/` stay beside `ClawBoard.exe`. An unwritable folder falls back to `%APPDATA%\ClawBoard`. Check the actual location in the tray's About dialog. Quit and make a complete backup before upgrading; replace only the executable and retain your data folder.
 
-**Stored data is unencrypted.** JSON, images, exports and backups contain original content; display masking is not encryption. Private clipboard markers, exclusion rules and sensitive-content detection have limits. Capture, search and transformations run locally. The default update check contacts GitHub, can be disabled, and only notifies you and opens the download page.
+**Stored data is unencrypted.** Masking is off by default for new libraries. Enable it in Settings → Privacy. JSON, images, exports and backups contain original content; display masking is not encryption. Private clipboard markers, exclusion rules and sensitive-content detection have limits. Capture, search and transformations run locally. The default update check contacts GitHub, can be disabled, and only notifies you and opens the download page.
 
 **Automatic input has limits.** Elevated destinations, or targets whose privileges cannot be confirmed, need manual Ctrl+V. Triggers expand only under a separate standard US keyboard layout. Microsoft Pinyin in either mode, other layouts and unknown layouts pause expansion; Chinese copying, searching and phrase clicks still work. The app cannot capture every intermediate state while stopped or during rapid successive copies.
 
@@ -77,7 +77,7 @@ The [getting-started guide](docs/getting-started.en.md) covers shortcuts and tro
 Use Windows 10/11 and Python 3.10+ with Tcl/Tk included. The runtime uses only the Python standard library, tkinter and ctypes/Win32, with no pip dependencies. The smaller-scope [C implementation](ClawBoardC/) supports the compatible shared JSON format.
 
 ```powershell
-git clone --branch v4.0.0 https://github.com/pay-and-gain/ClawBoard.git
+git clone --branch v4.1.0 https://github.com/pay-and-gain/ClawBoard.git
 cd ClawBoard
 python ClawBoard.py
 python tests/_t44.py
