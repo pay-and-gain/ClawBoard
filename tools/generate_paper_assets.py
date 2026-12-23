@@ -1,8 +1,9 @@
-"""开发工具，不参与产品运行：用Pillow生成原创纸感爪印图标的PNG/ICO。
+"""开发工具，不参与产品运行：用 Pillow 生成原创纸感爪印 PNG/ICO 与离线动作蒙版。
 
 应用标志和托盘轮廓分别对应docs/plans/v3-upgrade中的两枚原创SVG母版。
 Pillow仅用于开发期抗锯齿与栅格化；产品只读取生成资源，不依赖Pillow。
 """
+import argparse
 from io import BytesIO
 import json
 import math
@@ -11,6 +12,7 @@ import struct
 
 from PIL import Image, ImageDraw
 
+STROKE = 2.0
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'packaging/ui-assets'
 SIZES = (8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 30, 32, 36, 40, 48, 64, 96, 128, 256)
@@ -69,6 +71,24 @@ class Painter:
                                     outline=color or self.color if width else None,
                                     width=round((width or 1)*self.scale))
 
+    # Action geometry describes stroke centers. The original brand primitives
+    # above use Pillow's inset outlines and keep their own rasterization.
+    def stroke(self, *points, closed=False):
+        self.path(points, width=STROKE, closed=closed)
+
+    def curve(self, start, *segments):
+        self.stroke(*bezier(start, *segments))
+
+    def arc(self, cx, cy, radius, start, end):
+        steps = max(1, math.ceil(abs(end - start) / 4))
+        angles = (math.radians(start + (end-start)*i/steps) for i in range(steps+1))
+        self.stroke(*[(cx + radius*math.cos(a), cy + radius*math.sin(a)) for a in angles])
+
+    def frame(self, left, top, right, bottom, radius=2):
+        half = STROKE / 2
+        self.rect((left-half, top-half, right+half, bottom+half),
+                  radius+half, width=STROKE)
+
 
 def logo():
     p = Painter(256, pixels=1024)
@@ -116,62 +136,139 @@ def tray(dark=False, paused=False):
 
 
 def action(name):
-    p = Painter(24)
-    line, circle, box = p.path, p.ellipse, p.rect
+    p = Painter(24, pixels=384)
+    line = p.stroke
     if name == 'add':
-        line([(12, 5), (12, 19)]); line([(5, 12), (19, 12)])
+        line((12, 4), (12, 20))
+        line((4, 12), (20, 12))
     elif name == 'delete':
-        line([(4, 7), (20, 7)]); line([(9, 7), (9, 4), (15, 4), (15, 7)])
-        line([(6, 7), (7, 20), (17, 20), (18, 7)]); line([(10, 11), (10, 16)]); line([(14, 11), (14, 16)])
+        line((3, 6), (21, 6))
+        line((9, 6), (9, 3), (15, 3), (15, 6))
+        line((5, 6), (6, 19))
+        p.curve((6, 19), ((6.1, 20.2), (6.8, 21), (8, 21)))
+        line((8, 21), (16, 21))
+        p.curve((16, 21), ((17.2, 21), (17.9, 20.2), (18, 19)))
+        line((18, 19), (19, 6))
+        for x in (10, 14):
+            line((x, 10), (x, 17))
     elif name == 'split':
-        line([(12, 3), (12, 9), (5, 16), (5, 12)]); line([(12, 9), (19, 16), (19, 12)])
-        line([(5, 16), (9, 16)]); line([(15, 16), (19, 16)]); line([(5, 21), (8, 21)]); line([(16, 21), (19, 21)])
+        line((12, 21), (12, 16))
+        for side in (-1, 1):
+            x = 12 + 8*side
+            p.curve((12, 16), ((12, 12), (x-4*side, 9), (x, 5)))
+            line((x-6*side, 5), (x, 5), (x, 11))
     elif name == 'clear':
-        line([(5, 5), (19, 19)]); line([(19, 5), (5, 19)]); line([(4, 21), (20, 21)])
+        # An eraser distinguishes clearing the list from closing the panel.
+        line((7, 21), (3, 17))
+        p.arc(4.5, 15.5, math.sqrt(4.5), 135, 225)
+        line((3, 14), (13, 4))
+        p.arc(14.5, 5.5, math.sqrt(4.5), 225, 315)
+        line((16, 4), (21, 9))
+        p.arc(19.5, 10.5, math.sqrt(4.5), -45, 45)
+        line((21, 12), (12, 21))
+        line((7, 21), (21, 21))
+        line((7, 10), (15, 18))
     elif name == 'transform':
-        line([(4, 7), (20, 7), (16, 3)]); line([(20, 7), (16, 11)])
-        line([(20, 17), (4, 17), (8, 13)]); line([(4, 17), (8, 21)])
+        line((3, 7), (21, 7))
+        line((17, 3), (21, 7), (17, 11))
+        line((21, 17), (3, 17))
+        line((7, 13), (3, 17), (7, 21))
     elif name == 'settings':
-        line([(9, 3), (8, 6), (5, 7), (6, 10), (4, 12), (6, 14), (5, 17),
-              (8, 18), (9, 21), (15, 21), (16, 18), (19, 17), (18, 14),
-              (20, 12), (18, 10), (19, 7), (16, 6), (15, 3)], closed=True)
-        circle((9, 9, 15, 15), width=1.8)
+        # Repeat a rounded tooth and its recessed shoulder every 60 degrees.
+        tooth = bezier((10, 0), ((10, 3.6), (8.4, 1.4), (6.3, 3.64)),
+                       ((5.4, 6.6), (8.1, 6.86), (5, 5*math.sqrt(3))))
+        for i in range(6):
+            a = math.radians(30 + i*60)
+            c, s = math.cos(a), math.sin(a)
+            line(*[(12+x*c-y*s, 12+x*s+y*c) for x, y in tooth])
+        p.arc(12, 12, 3, 0, 360)
     elif name == 'more':
-        for x in (5, 12, 19): circle((x-1, 11, x+1, 13))
+        for x in (5, 12, 19):
+            p.ellipse((x-1.75, 10.25, x+1.75, 13.75))
     elif name == 'pin':
-        line([(8, 3), (16, 3), (15, 9), (19, 13), (5, 13), (9, 9), (8, 3)])
-        line([(12, 13), (12, 21)])
-    elif name == 'collapse': line([(5, 12), (19, 12)])
-    elif name == 'close': line([(6, 6), (18, 18)]); line([(6, 18), (18, 6)])
+        line((7, 3), (17, 3))
+        line((8, 3), (9, 10), (5, 14), (5, 15), (19, 15), (19, 14), (15, 10), (16, 3))
+        line((12, 15), (12, 22))
+    elif name == 'collapse':
+        line((4, 12), (20, 12))
+    elif name == 'close':
+        line((5, 5), (19, 19))
+        line((5, 19), (19, 5))
     elif name == 'workbench':
-        box((3, 4, 21, 20), 2, width=1.8); line([(9, 4), (9, 20)]); line([(15, 4), (15, 20)])
-    elif name == 'filter': line([(3, 4), (21, 4), (14, 12), (14, 19), (10, 21), (10, 12), (3, 4)])
+        p.frame(3, 3, 21, 21)
+        line((10, 3), (10, 21))
+        line((10, 12), (21, 12))
+    elif name == 'filter':
+        line((3, 4), (21, 4), (21, 6), (14, 13), (14, 19),
+             (10, 21), (10, 13), (3, 6), closed=True)
     elif name in ('text', 'file'):
-        line([(6, 3), (15, 3), (19, 7), (19, 21), (6, 21), (6, 3)])
-        line([(14, 3), (14, 8), (19, 8)])
-        if name == 'text': line([(9, 12), (16, 12)]); line([(9, 16), (14, 16)])
+        line((6, 3), (14, 3), (20, 9), (20, 19))
+        p.arc(18, 19, 2, 0, 90)
+        line((18, 21), (6, 21))
+        p.arc(6, 19, 2, 90, 180)
+        line((4, 19), (4, 5))
+        p.arc(6, 5, 2, 180, 270)
+        line((14, 3), (14, 7))
+        p.arc(16, 7, 2, 90, 180)
+        line((16, 9), (20, 9))
+        if name == 'text':
+            line((8, 13), (16, 13))
+            line((8, 17), (13, 17))
     elif name == 'link':
-        line(bezier((10, 7), ((12, 3), (17, 3), (20, 6)), ((23, 9), (21, 13), (17, 15))))
-        line(bezier((14, 17), ((12, 21), (7, 21), (4, 18)), ((1, 15), (3, 11), (7, 9))))
-        line([(8, 16), (16, 8)])
+        radius = 3.5 * math.sqrt(2)
+        p.arc(16.5, 7.5, radius, 225, 405)
+        line((10, 7), (13, 4))
+        line((17, 14), (20, 11))
+        p.arc(7.5, 16.5, radius, 45, 225)
+        line((4, 13), (7, 10))
+        line((11, 20), (14, 17))
+        line((8, 16), (16, 8))
     elif name == 'image':
-        box((3, 3, 21, 21), 2, width=1.8); circle((6.5, 6.5, 9.5, 9.5), width=1.5)
-        line([(3, 17), (9, 11), (14, 16), (17, 13), (21, 17)])
+        p.frame(3, 3, 21, 21)
+        p.ellipse((6.5, 6.5, 10.5, 10.5))
+        line((5, 21), (15, 11))
+        p.curve((15, 11), ((16, 10), (17, 10), (18, 11)))
+        line((18, 11), (21, 14))
     elif name == 'code':
-        line([(8, 6), (3, 12), (8, 18)]); line([(16, 6), (21, 12), (16, 18)]); line([(14, 4), (10, 20)])
-    elif name == 'search': circle((4, 4, 17, 17), width=1.8); line([(16, 16), (21, 21)])
+        line((7, 7), (2, 12), (7, 17))
+        line((17, 7), (22, 12), (17, 17))
+        line((14, 4), (10, 20))
+    elif name == 'search':
+        p.arc(10.5, 10.5, 7.5, 0, 360)
+        line((16, 16), (21, 21))
     elif name == 'copy':
-        box((8, 8, 21, 21), 2, width=1.8); line([(16, 5), (16, 3), (3, 3), (3, 16), (5, 16)])
-    elif name == 'edit': line([(5, 15), (16, 4), (20, 8), (9, 19), (4, 20), (5, 15)]); line([(13, 7), (17, 11)])
-    elif name == 'folder': line([(3, 6), (10, 6), (12, 9), (21, 9), (21, 20), (3, 20), (3, 6)])
-    elif name == 'check': line([(5, 12), (9, 16), (19, 6)])
+        p.frame(8, 8, 21, 21)
+        p.arc(5, 14, 2, 90, 180)
+        line((3, 14), (3, 5))
+        p.arc(5, 5, 2, 180, 270)
+        line((5, 3), (14, 3))
+        p.arc(14, 5, 2, 270, 360)
+    elif name == 'edit':
+        line((16, 4), (4, 16), (3, 21), (8, 20), (20, 8))
+        p.arc(18, 6, math.sqrt(8), 225, 405)
+        line((13, 7), (17, 11))
+    elif name == 'folder':
+        line((5, 5), (10, 5), (13, 8), (19, 8))
+        p.arc(19, 10, 2, 270, 360)
+        line((21, 10), (21, 18))
+        p.arc(19, 18, 2, 0, 90)
+        line((19, 20), (5, 20))
+        p.arc(5, 18, 2, 90, 180)
+        line((3, 18), (3, 7))
+        p.arc(5, 7, 2, 180, 270)
+    elif name == 'check':
+        line((4, 12), (9, 17), (20, 6))
     elif name in ('back', 'next'):
-        line([(14, 5), (7, 12), (14, 19)] if name == 'back' else [(10, 5), (17, 12), (10, 19)])
+        x, tip = (15, 8) if name == 'back' else (9, 16)
+        line((x, 5), (tip, 12), (x, 19))
     elif name == 'restore':
-        line([(4, 4), (4, 10), (10, 10)])
-        line(bezier((4, 10), ((6, 2), (19, 2), (20, 11)), ((22, 21), (9, 24), (5, 17))))
+        line((3, 4), (3, 10), (9, 10))
+        p.arc(12, 12, 9, -165, 145)
     elif name == 'clock':
-        circle((3, 3, 21, 21), width=1.8); line([(12, 7), (12, 12), (16, 14)])
+        p.arc(12, 12, 9.5, 0, 360)
+        line((12, 6), (12, 12), (16, 14))
+    else:
+        raise ValueError('Unknown action: %s' % name)
     return p.image.resize((64, 64), Image.Resampling.LANCZOS)
 
 
@@ -190,8 +287,7 @@ def write_ico(path, image, sizes):
     path.write_bytes(header + body)
 
 
-def main():
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+def write_brand():
     application = logo()
     for size in SIZES:
         application.resize((size, size), Image.Resampling.LANCZOS).save(OUTPUT / ('logo-%d.png' % size))
@@ -203,14 +299,27 @@ def main():
             write_ico(OUTPUT / (stem + '.ico'), image, ICO_SIZES[:7])
             for size in (16, 20, 24, 32):
                 image.resize((size, size), Image.Resampling.LANCZOS).save(OUTPUT / ('%s-%d.png' % (stem, size)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--actions-only', action='store_true',
+                        help='Regenerate action masks and manifest without touching logo or tray files')
+    args = parser.parse_args()
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    if not args.actions_only:
+        write_brand()
     for name in NAMES:
         action(name).save(OUTPUT / (name + '.png'))
-    manifest = dict(format=1, brand='paper-paw', action_masks=dict(size=64, names=NAMES),
+    masks = dict(size=64, names=NAMES, style='lucide-24-inspired', grid=24,
+                 stroke_width=STROKE, line_cap='round', line_join='round')
+    manifest = dict(format=1, brand='paper-paw', action_masks=masks,
                     logo_sizes=SIZES, application_ico_sizes=ICO_SIZES,
                     source_masters=['docs/plans/v3-upgrade/icon-a-paw-note.svg',
                                     'docs/plans/v3-upgrade/icon-a-tray.svg'])
     (OUTPUT / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-    print('Generated paper-paw application/tray icons and %d action masks in %s' % (len(NAMES), OUTPUT))
+    prefix = '' if args.actions_only else 'paper-paw application/tray icons, '
+    print('Generated %s%d action masks and manifest in %s' % (prefix, len(NAMES), OUTPUT))
 
 
 if __name__ == '__main__':

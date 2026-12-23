@@ -46,6 +46,25 @@ def _pixels(path):
     return width, height, rows
 
 
+def _shrink_mask(rows, size, tint):
+    # A center sample can miss most of a thin stroke at fractional DPI.
+    # Weight each source pixel by its overlap, in integer units of 1/size.
+    side = len(rows)
+    spans = []
+    for left in range(0, side * size, side):
+        right = left + side
+        spans.append([(i, min(right, (i+1)*size) - max(left, i*size))
+                      for i in range(left // size, (right-1) // size + 1)])
+    horizontal = [[sum(row[4*x+3]*w for x, w in span) for span in spans] for row in rows]
+    raw = bytearray()
+    for span in spans:
+        raw.append(0)
+        for x in range(size):
+            raw.extend(tint)
+            raw.append(round(sum(horizontal[y][x]*w for y, w in span) / (side*side)))
+    return raw
+
+
 def render_icon_png(name, size=16, color='#5c6d61'):
     """Return a tinted RGBA PNG without constructing Tk or reading user data.
 
@@ -71,6 +90,15 @@ def render_icon_png(name, size=16, color='#5c6d61'):
             raise ValueError('UI icon color must be #rrggbb') from error
         path = directory / (name + '.png')
     width, height, rows = _pixels(str(path))
+    if tint is not None and width == height and size <= width // 2:
+        raw = _shrink_mask(rows, size, tint)
+    else:
+        raw = _bilinear(rows, width, height, size, tint)
+    return (b'\x89PNG\r\n\x1a\n' + _chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0))
+            + _chunk(b'IDAT', zlib.compress(raw, 6)) + _chunk(b'IEND', b''))
+
+
+def _bilinear(rows, width, height, size, tint):
     raw = bytearray((size * 4 + 1) * size)
     for y in range(size):
         sy = max(0.0, min(height - 1.0, (y + .5) * height / size - .5))
@@ -88,8 +116,7 @@ def render_icon_png(name, size=16, color='#5c6d61'):
                     top = row0[a+channel] * (1-fx) + row0[b+channel] * fx
                     bottom = row1[a+channel] * (1-fx) + row1[b+channel] * fx
                     raw[target+channel] = round(top * (1-fy) + bottom * fy)
-    return (b'\x89PNG\r\n\x1a\n' + _chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0))
-            + _chunk(b'IDAT', zlib.compress(raw, 6)) + _chunk(b'IEND', b''))
+    return raw
 
 
 def _cache(master):

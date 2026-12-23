@@ -30,7 +30,12 @@
       "next",
       "restore",
       "clock"
-    ]
+    ],
+    "style": "lucide-24-inspired",
+    "grid": 24,
+    "stroke_width": 2.0,
+    "line_cap": "round",
+    "line_join": "round"
   },
   "logo_sizes": [
     8,
