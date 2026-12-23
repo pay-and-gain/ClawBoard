@@ -10,107 +10,630 @@
 try{const t=localStorage.getItem('clawboard-site-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch{}
 </script>
 <style>
-:root{color-scheme:light;--bg:#fafbf8;--panel:#f0f3ed;--card:#fff;--fg:#23352c;--muted:#5c6d61;--acc:#235b50;--on-acc:#fff;--line:#dce4d6;--shadow:0 18px 50px #23352c0d}
+:root{color-scheme:light;--bg:#fafbf8;--panel:#f0f3ed;--card:#fff;--fg:#23352c;--muted:#526558;--acc:#235b50;--on-acc:#fff;--line:#dce4d6;--shadow:0 18px 50px #23352c0d}
 :root[data-theme=dark]{color-scheme:dark;--bg:#202822;--panel:#252e27;--card:#28332c;--fg:#e6eee6;--muted:#adbdb0;--acc:#b2d6bc;--on-acc:#20392b;--line:#3b493f;--shadow:0 18px 50px #0002}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#202822;--panel:#252e27;--card:#28332c;--fg:#e6eee6;--muted:#adbdb0;--acc:#b2d6bc;--on-acc:#20392b;--line:#3b493f;--shadow:0 18px 50px #0002}}
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:90px}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif}a{color:var(--acc);text-underline-offset:4px}button,a{touch-action:manipulation}button{font:inherit}button,a,input,summary{outline-offset:5px}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--acc)}img{max-width:100%;height:auto;display:block}p{margin:0 0 1em}h1,h2,h3{line-height:1.2;letter-spacing:-.025em;margin:0 0 .55em}h1{font-size:clamp(2.1rem,4.8vw,4rem);max-width:14ch}h2{font-size:clamp(1.65rem,3vw,2.35rem)}h3{font-size:1.14rem}ul,ol{padding-left:1.4em}code,kbd{font:0.9em/1.5 ui-monospace,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:.08em .35em}kbd{white-space:nowrap}.wrap{width:min(1100px,calc(100% - 40px));margin:auto}.site-header{border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:5}.header-inner{display:flex;align-items:center;gap:20px;min-height:78px;flex-wrap:wrap;padding:12px 0}.brand{display:inline-flex;gap:10px;align-items:center;color:var(--fg);font-size:1.15rem;font-weight:750;text-decoration:none;margin-right:auto}.brand svg{width:35px;height:35px;color:var(--acc)}.site-nav{display:flex;gap:18px;font-size:.9rem}.site-nav a{text-decoration:none}.switches{display:flex;gap:5px;align-items:center}.switches button{padding:5px 9px;border-radius:8px;background:transparent;color:var(--muted);border:1px solid transparent;cursor:pointer;font-size:.85rem}.switches button[aria-pressed=true]{background:var(--panel);color:var(--fg);border-color:var(--line)}.switches .theme-switch{border-color:var(--line);margin-left:5px}.hero{display:grid;grid-template-columns:1.2fr 1fr;gap:65px;align-items:center;padding:72px 0 50px}.eyebrow{display:inline-block;color:var(--acc);font-weight:650;font-size:.82rem;letter-spacing:.06em;margin-bottom:16px}.lead{font-size:1.18rem;color:var(--muted);max-width:35em}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:25px 0 14px}.button{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;padding:10px 17px;text-decoration:none;border:1px solid var(--line);background:var(--card);color:var(--fg);font-weight:650;font-size:.95rem}.button.primary{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}.small{font-size:.88rem;color:var(--muted)}.hero-frame{padding:22px;border:1px solid var(--line);border-radius:25px;background:var(--panel);box-shadow:var(--shadow);margin:0}.hero-frame img{max-height:520px;object-fit:contain;margin:auto}.hero-frame figcaption{text-align:center;color:var(--muted);font-size:.8rem;margin-top:12px}.section{padding:44px 0}.section-head{max-width:760px;margin-bottom:25px}.section-head p{color:var(--muted)}.steps,.features{display:grid;gap:16px}.steps{grid-template-columns:repeat(3,1fr);counter-reset:steps}.step{padding:23px;border-top:2px solid var(--line);counter-increment:steps}.step:before{content:"0" counter(steps);display:block;color:var(--acc);font:600 .83rem ui-monospace,monospace;margin-bottom:14px}.step p{margin:0;color:var(--muted)}.features{grid-template-columns:repeat(3,1fr)}.feature{padding:23px;background:var(--card);border:1px solid var(--line);border-radius:15px}.feature p{color:var(--muted);font-size:.95rem;margin:0}.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.shot{margin:0;padding:18px;background:var(--panel);border:1px solid var(--line);border-radius:17px;min-width:0}.shot-wide{grid-column:1/-1}.shot a{display:flex;align-items:center;justify-content:center;min-height:220px}.shot img{max-height:420px;object-fit:contain}.shot-wide img{max-height:480px}.shot figcaption{padding-top:14px;font-size:.92rem;color:var(--muted)}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:15px}table{width:100%;border-collapse:collapse;background:var(--card);text-align:left}th,td{padding:16px 18px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:.85rem;background:var(--panel)}tr:last-child td{border-bottom:0}td:first-child{font-weight:650;min-width:145px}td p{margin:0}details{border:1px solid var(--line);border-radius:12px;padding:15px 19px;background:var(--card)}details+details{margin-top:10px}summary{cursor:pointer;font-weight:650}details p{margin:12px 0 0;color:var(--muted)}.download-box{padding:30px;background:var(--panel);border:1px solid var(--line);border-radius:20px}.download-links{display:flex;gap:18px;flex-wrap:wrap;font-size:.9rem}.site-footer{margin-top:25px;border-top:1px solid var(--line);padding:25px 0 45px;color:var(--muted);font-size:.85rem}.footer-inner{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}.js-only{display:none}.js .js-only{display:flex}@media(max-width:760px){.hero{grid-template-columns:1fr;gap:28px;padding-top:40px}.hero-frame{max-width:440px;width:100%;margin:auto}.features,.steps{grid-template-columns:1fr}.step{padding:17px 0}.gallery{grid-template-columns:1fr}.shot-wide{grid-column:auto}.site-nav{display:none}.header-inner{gap:10px}.hero h1{max-width:19ch}.section{padding:30px 0}}@media(max-width:380px){.wrap{width:calc(100% - 24px)}.header-inner{gap:7px}.switches button{padding:5px 7px}.brand{font-size:1rem}.brand svg{width:28px;height:28px}.button{width:100%}.shot{padding:10px}.shot a{min-height:0}.download-box{padding:20px}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:96px}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 system-ui,"Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere}
+a{color:var(--acc);text-underline-offset:4px}
+button,a,summary{touch-action:manipulation;cursor:pointer}
+button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:4px}
+.skip{position:fixed;top:10px;left:10px;z-index:8;padding:10px;background:var(--card);transform:translateY(-150%)}
+.skip:focus{transform:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.js-only,dialog:not([open]){display:none}
+.js .js-only{display:flex}
+.icon{width:1.25em;height:1.25em;flex:none;color:inherit}
+img{max-width:100%;height:auto;display:block}
+p,figure,h1,h2,h3{margin:0}
+h1,h2,h3{line-height:1.25;letter-spacing:-.025em;text-wrap:balance}
+h1{font-size:clamp(2.4rem,4.6vw,3.95rem);margin:20px 0}
+h1 span:last-child{color:var(--acc)}
+:lang(en) h1{font-size:clamp(2rem,4.1vw,3.6rem);letter-spacing:-.045em;line-height:1.12}
+h2{font-size:clamp(1.6rem,3vw,2.15rem);margin-bottom:12px}
+h3{font-size:1.2rem;margin:18px 0 10px}
+kbd{font:600 .88em/1.55 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:2px 6px;white-space:nowrap}
+.wrap{width:min(1120px,90%);margin:auto}
+.site-header{border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:5}
+@supports ((backdrop-filter:blur(12px)) or (-webkit-backdrop-filter:blur(12px))) and (background:color-mix(in srgb,white 92%,transparent)){
+  .site-header{background:color-mix(in srgb,var(--bg) 94%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+}
+.header-inner,.site-nav,.brand,.actions,.trust,.trust li,.download-links,.entry,.hint,.viewer-bar,.viewer-controls{display:flex;align-items:center}
+.header-inner{gap:32px;min-height:76px;flex-wrap:wrap;padding:10px 0}
+.brand{gap:8px;color:var(--fg);font-size:1.25rem;letter-spacing:-.03em;font-weight:750;text-decoration:none;margin-right:auto;min-height:44px}
+.brand svg{width:36px;height:36px;color:var(--acc)}
+.site-nav{gap:22px;font-size:.94rem}
+.site-nav a,.download-links a,.site-footer a{display:inline-flex;align-items:center;min-height:44px;gap:7px}
+.site-nav a{text-decoration:none;color:var(--fg)}
+.site-nav a:hover{color:var(--acc);text-decoration:underline}
+.switches{gap:4px;align-items:center}
+.switches button,dialog button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;min-width:44px;min-height:44px;padding:5px 9px;font-size:.9rem}
+.switches button{background:transparent;border-color:transparent}
+.switches button[aria-pressed=true],.switches .theme-switch{background:var(--panel);border-color:var(--line);color:var(--acc)}
+.theme-switch{margin-left:6px}
+.theme-switch[aria-pressed=true] svg:first-child,.theme-switch[aria-pressed=false] svg:last-child{display:none}
+.hero{display:grid;grid-template-columns:1.15fr 1fr;gap:6%;align-items:center;padding:56px 0 64px}
+.eyebrow,.button,.shortcut,.zoom,.card-icon{display:inline-flex;align-items:center;justify-content:center}
+.eyebrow{color:var(--acc);gap:8px;font-weight:650;font-size:.94rem}
+.eyebrow b{border:1px solid var(--line);background:var(--panel);font:600 .8rem ui-monospace,monospace;padding:4px 9px;border-radius:20px}
+.lead{font-size:1.13rem;color:var(--muted);max-width:30em;line-height:1.85;text-wrap:pretty}
+.actions{flex-wrap:wrap;gap:12px;margin:28px 0 18px}
+.button{gap:9px;border-radius:11px;padding:12px 20px;min-height:48px;text-decoration:none;border:1px solid var(--line);background:var(--card);color:var(--fg);font-weight:650}
+.button.primary{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+.trust{list-style:none;margin:0;padding:0;flex-wrap:wrap;gap:6px 18px;font-size:.86rem;color:var(--muted)}
+.trust li,.entry,.hint{gap:6px}
+.trust svg,.entry svg,.hint svg{color:var(--acc)}
+.hero-frame,.shot{min-width:0;border:1px solid var(--line);border-radius:22px;background:var(--panel);text-align:center;padding:22px}
+.hero-frame{background-image:radial-gradient(var(--line) 1px,transparent 1.2px);background-size:14px 14px;box-shadow:var(--shadow);padding:20px 8% 16px}
+.shortcut{gap:6px;color:var(--fg);font-size:.86rem;margin-bottom:15px;background:var(--panel);padding:2px 8px}
+.shortcut span{margin-right:6px}
+/* Reserve the intrinsic aspect ratio before each lazy image is loaded. */
+figure a{display:block;position:relative;width:100%;max-width:326px;margin:auto;cursor:zoom-in;border-radius:10px}
+figure img{width:100%;border-radius:10px;box-shadow:0 0 0 1px var(--line),0 9px 22px #142c221a}
+.hero-frame a{max-width:346px}
+.zoom{position:absolute;bottom:-10px;right:-10px;width:36px;height:36px;background:var(--card);color:var(--acc);border-radius:50%;border:1px solid var(--line);box-shadow:0 2px 6px #142c2222}
+figcaption{margin-top:16px;font-size:.92rem;color:var(--muted)}
+.hero-frame figcaption{display:inline-block;background:var(--panel);padding:0 8px;font-size:.84rem}
+.section{padding:52px 0;border-top:1px solid var(--line);opacity:1}
+.section-head{max-width:760px;margin-bottom:26px}
+.section-head p,.step p,.feature p,details p,.small,.site-footer{color:var(--muted)}
+.steps,.features,.gallery{display:grid;gap:20px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.steps{counter-reset:step}
+.step,.feature{padding:26px;border-radius:17px;border:1px solid var(--line);background:var(--card)}
+.step{counter-increment:step}
+.step::before{content:"0" counter(step);float:right;color:var(--muted);font:600 .92rem/44px ui-monospace,monospace}
+.card-icon{color:var(--acc);background:var(--panel);border-radius:12px;width:44px;height:44px;font-size:1.22rem}
+.feature{background:var(--panel)}
+.feature .card-icon{background:var(--card)}
+.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+.shot{display:grid;align-content:space-between;gap:6px}
+.shot-wide{grid-column:1/-1}
+.shot-wide a{max-width:708px}
+.small{font-size:.9rem}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:15px}
+.hint{display:none;margin-bottom:10px}
+table{width:100%;min-width:680px;border-collapse:collapse;background:var(--card);text-align:left}
+th,td{padding:18px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.91rem;background:var(--panel)}
+tr:last-child td{border-bottom:0}
+td:first-child,td:nth-child(2){width:23%}
+.entry{align-items:flex-start;font-weight:650;color:var(--acc);gap:10px}
+.entry svg{margin-top:.25em}
+details{border:1px solid var(--line);border-radius:12px;padding:5px 19px;background:var(--card)}
+details+details{margin-top:10px}
+summary{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:650;list-style:none;padding:12px 0}
+summary::-webkit-details-marker{display:none}
+summary svg{color:var(--acc);transition:transform .2s ease}
+details[open] summary svg{transform:rotate(180deg)}
+details p{padding-bottom:14px}
+.download-box{padding:36px;background:var(--panel);border:1px solid var(--line);border-radius:20px}
+.download-links{gap:0 24px;flex-wrap:wrap;font-size:.94rem}
+.site-footer{border-top:1px solid var(--line);padding:22px 0 36px;font-size:.88rem}
+.footer-inner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+html.viewing{overflow:hidden}
+dialog{background:var(--bg);color:var(--fg);width:fit-content;max-width:95vw;max-height:96vh;max-height:96dvh;padding:0;border:1px solid var(--line);border-radius:18px}
+dialog::backdrop{background:rgba(8,19,14,.78)}
+.viewer{padding:14px 20px;min-width:min(480px,92vw);max-width:94vw}
+.viewer-bar,.viewer-controls{gap:10px;justify-content:space-between}
+#count{margin-right:auto;font-variant-numeric:tabular-nums}
+#full{margin:12px auto;max-height:calc(94vh - 200px);max-height:max(140px,calc(94dvh - 200px));width:auto}
+#caption{text-align:center;font-size:.94rem;margin:12px 0}
+#original{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;font-size:.88rem}
+.step,.feature,.shot,.button,button,.zoom{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+@media(hover:hover){
+  .step:hover,.feature:hover,.shot:hover,.button:hover{transform:translateY(-2px);border-color:var(--acc);box-shadow:var(--shadow)}
+  .switches button:hover,dialog button:hover,figure a:hover .zoom{border-color:var(--acc)}
+  .button.primary:hover{box-shadow:0 5px 14px #183f342b}
+}
+.button:active,button:active{transform:translateY(1px) scale(.985)}
+@media(max-width:900px){
+  .header-inner{gap:12px}.site-nav{gap:14px}
+  .step,.feature{padding:18px}.steps,.features{gap:12px}
+}
+@media(max-width:800px){
+  html{scroll-padding-top:122px}
+  .header-inner{gap:0;padding:6px 0 0}
+  .site-nav{order:3;width:100%;justify-content:space-between;gap:4px;font-size:.88rem}
+  .site-nav a{justify-content:center;min-width:44px}
+  .hero{grid-template-columns:1fr;gap:30px;padding:38px 0}
+  .hero-frame{max-width:480px;width:100%;margin:auto}
+  .features,.steps,.gallery{grid-template-columns:1fr}
+  .shot-wide{grid-column:auto}
+  .section{padding:36px 0}
+  .download-box{padding:22px}
+  .step,.feature{padding:22px}
+}
+@media(max-width:755px){.hint{display:flex}}
+@media(max-width:530px){
+  .wrap{width:92%}
+  .brand{font-size:1.05rem;gap:4px}.brand svg{width:28px;height:28px}
+  .switches{gap:0}.theme-switch{margin:0}
+  .switches button{padding:4px 6px}
+  h1{font-size:clamp(1.95rem,9.2vw,2.65rem)}
+  .lead{font-size:1rem}.trust{gap:4px 12px}
+  .button{padding:11px 14px;flex:1 0 auto}.actions{gap:8px}
+  .shot,.hero-frame{padding:14px}
+  .viewer{padding:12px}.viewer-controls{gap:4px}
+  .viewer-controls{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+  #original{grid-row:2;grid-column:1/-1}
+  #full{max-height:max(120px,calc(94dvh - 260px))}
+  .viewer-controls button{padding:5px}
+  .site-nav{font-size:.82rem}
+}
+@media(max-width:365px){:lang(en) h1{font-size:8.9vw}}
+@media(max-height:480px){.site-header{position:static}html{scroll-padding-top:12px}}
+@media(prefers-reduced-motion:no-preference){
+  .arrive{animation:arrive .38s ease-out}
+  @keyframes arrive{from{opacity:.72;transform:translateY(8px)}to{opacity:1;transform:none}}
+}
+@media(prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}
+  .step:hover,.feature:hover,.shot:hover,.button:hover,.button:active,button:active{transform:none}
+}
 </style>
 </head>
 <body>
+<!-- Inline geometry adapted from Lucide (ISC) and Feather (MIT).
+Copyright (c) 2026 Lucide Icons and Contributors
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Copyright (c) 2013-present Cole Bemis
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<svg aria-hidden="true" style="display:none"><defs>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></symbol>
+  <symbol id="i-install" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18m-9 3v6m-3-3 3 3 3-3"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2q4 3 8 3v7q0 6-8 10-8-4-8-10V5q4 0 8-3Zm-4 10 3 3 5-6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1.5 7M12 7v5l3 2"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 13l3 3 5-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5z"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M14 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9M9 12h13m-5-5 5 5-5 5"/></symbol>
+  <symbol id="i-backup" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8.5" ry="3.5"/><path d="M3.5 5.5v13c0 4.6 17 4.6 17 0v-13M3.5 12c0 4.6 17 4.6 17 0"/></symbol>
+  <symbol id="i-merge" viewBox="0 0 24 24"><path d="M12 3v9c0 5-7 4-7 9m7-9c0 5 7 4 7 9M7 8l5-5 5 5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13m-9 4v7m4-7v7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m1-12 2 2 4-5"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 17l-2 3h20l-2-3"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M7 10.5h7M10.5 7v7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 3h8v8M21 3 10 14M9 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4"/></symbol>
+</defs></svg>
+<a class="skip" href="#main" data-i18n="skip">跳到主要内容</a>
 <header class="site-header">
   <div class="wrap header-inner">
     <a class="brand" href="#" aria-label="ClawBoard">
       <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><ellipse cx="11" cy="12" rx="4" ry="5" transform="rotate(-22 11 12)"/><ellipse cx="21" cy="8" rx="4" ry="5"/><ellipse cx="31" cy="13" rx="4" ry="5" transform="rotate(22 31 13)"/><path d="M12 25c2-6 5-9 9-9s7 4 10 10c3 7-2 10-6 8-3-2-5-2-8 0-5 2-9-2-5-9Z"/></svg>
       ClawBoard
     </a>
-    <nav class="site-nav" aria-label="Page"><a href="#start" data-i18n="navStart">开始</a><a href="#tour" data-i18n="navTour">界面</a><a href="#data" data-i18n="navData">资料</a><a href="https://github.com/pay-and-gain/ClawBoard">GitHub</a></nav>
-    <div class="switches js-only" aria-label="Language and appearance"><button type="button" data-lang="zh" aria-pressed="true">中文</button><button type="button" data-lang="en" aria-pressed="false">EN</button><button class="theme-switch" id="theme" type="button" data-i18n="theme">亮 / 暗</button></div>
+    <nav class="site-nav" aria-label="页面导航" data-label="nav"><a href="#start" data-i18n="navStart">开始</a><a href="#tour" data-i18n="navTour">界面</a><a href="#data" data-i18n="navData">资料</a><a href="#download" data-i18n="navDownload">下载</a><a href="https://github.com/pay-and-gain/ClawBoard">GitHub</a></nav>
+    <div class="switches js-only" role="group" aria-label="语言和外观" data-label="prefs"><button type="button" lang="zh-CN" data-lang="zh" aria-pressed="true">中文</button><button type="button" lang="en" data-lang="en" aria-pressed="false">EN</button><button class="theme-switch" id="theme" type="button" aria-pressed="false" aria-label="切换深色模式" data-label="theme"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sun"/></svg><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-moon"/></svg></button></div>
   </div>
 </header>
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
   <section class="hero">
     <div>
-      <span class="eyebrow">WINDOWS · v4.0.0</span>
-      <h1 data-i18n="heroTitle">复制过的内容，随时用得上。</h1>
-      <p class="lead" data-i18n="heroLead">热键唤起，搜索，选择后粘贴。日常用一个小面板，需要时再打开完整预览、处理工具与资料管理。</p>
-      <div class="actions"><a class="button primary" href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-portable.zip" data-i18n="download">下载便携版</a><a class="button" data-guide href="https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/docs/getting-started.md" data-i18n="guide">使用指南</a></div>
-      <p class="small" data-i18n="heroNote">无需安装 Python · 不要求账号 · 资料保存在本机</p>
+      <span class="eyebrow"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-laptop"/></svg> Windows <b>v4.0.0</b></span>
+      <h1><span data-i18n="heroTitle">复制过的内容，</span><br><span data-i18n="heroEnd">随时用得上。</span></h1>
+      <p class="lead" data-i18n="heroLead">唤起剪贴板历史，搜索文字、图片或文件路径，选中就能粘贴。需要查看全文或批量处理时，再打开工作台。</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-portable.zip"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-download"/></svg><span data-i18n="download">下载便携版</span></a>
+        <a class="button" data-guide href="https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/docs/getting-started.md"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-book"/></svg><span data-i18n="guide">使用指南</span></a></div>
+      <ul class="trust"><li><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg><span data-i18n="noPython">无需安装 Python</span></li><li><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-user"/></svg><span data-i18n="noAccount">无需账号</span></li><li><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-laptop"/></svg><span data-i18n="local">资料保存在本机</span></li></ul>
     </div>
-    <figure class="hero-frame"><img src="images/v4-main.png" alt="使用合成资料的ClawBoard v4快速面板" data-alt-en="ClawBoard v4 quick panel with synthetic content" width="420" decoding="async"><figcaption data-i18n="heroCaption">熟悉的小面板，清楚的主要操作。</figcaption></figure>
+    <figure class="hero-frame">
+        <div class="shortcut"><span data-i18n="hotkey">唤起面板</span> <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd></div><a href="images/v4-main.png"><img src="images/v4-main.png" width="600" height="780" alt="使用合成资料的ClawBoard v4快速面板" data-alt-en="ClawBoard v4 quick panel with synthetic content" decoding="async"><span class="zoom"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-zoom"/></svg><span class="sr" data-i18n="preview">放大查看</span></span></a>
+        <figcaption data-i18n="heroCaption">快速面板 · 剪贴板历史</figcaption>
+      </figure>
   </section>
 
   <section class="section" id="start">
-    <div class="section-head"><h2 data-i18n="startTitle">先完成一次复制与粘贴。</h2><p data-i18n="startLead">完整解压便携包，运行 ClawBoard.exe，再用一段示例文字试一下。</p></div>
-    <div class="steps"><article class="step"><h3 data-i18n="step1Title">复制</h3><p data-i18n="step1">在其他应用复制文字、图片或文件路径。</p></article><article class="step"><h3 data-i18n="step2Title">找回</h3><p><span data-i18n="step2">回到输入位置，按</span> <kbd>Ctrl+Shift+V</kbd><span data-i18n="step2End">，搜索需要的记录。</span></p></article><article class="step"><h3 data-i18n="step3Title">粘贴</h3><p><span data-i18n="step3">单击记录或按 Enter。目标拒绝自动输入时，在目标框手动 Ctrl+V。</span></p></article></div>
+    <div class="section-head"><h2 data-i18n="startTitle">第一次使用</h2><p data-i18n="startLead">完整解压便携包，运行 ClawBoard.exe，再用一段示例文字试一下。</p></div>
+    <div class="steps">
+      <article class="step"><div class="card-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg></div><h3 data-i18n="step1Title">复制</h3><p data-i18n="step1">在其他应用复制文字、图片或文件路径。</p></article>
+      <article class="step"><div class="card-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-history"/></svg></div><h3 data-i18n="step2Title">找回</h3><p><span data-i18n="step2">回到输入位置，按</span> <kbd>Ctrl+Shift+V</kbd><span data-i18n="step2End">，搜索需要的记录。</span></p></article>
+      <article class="step"><div class="card-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-paste"/></svg></div><h3 data-i18n="step3Title">粘贴</h3><p><span data-i18n="step3">单击记录或按 Enter。目标拒绝自动输入时，在目标框手动 Ctrl+V。</span></p></article></div>
   </section>
 
   <section class="section" id="features">
-    <div class="section-head"><h2 data-i18n="featuresTitle">常用的直接用，更多的按需打开。</h2><p data-i18n="featuresLead">保留已有能力，收拢低频入口。主要保存和确认操作放在顶部，长内容在下面滚动。</p></div>
-    <div class="features"><article class="feature"><h3 data-i18n="feature1Title">更快找到</h3><p data-i18n="feature1">关键词、中文拼音、类型、时间与收藏筛选。来源和大小默认隐藏，内容更清楚。</p></article><article class="feature"><h3 data-i18n="feature2Title">重复使用</h3><p data-i18n="feature2">分组保存常用语；用键盘选择、快捷粘贴，或打开完整工作台查看。</p></article><article class="feature"><h3 data-i18n="feature3Title">处理与导出</h3><p data-i18n="feature3">拆词、文本变换及多格式导出集中在需要的位置，原有快捷键保留。</p></article></div>
+    <div class="section-head"><h2 data-i18n="featuresTitle">从找回一条记录，到整理常用内容</h2><p data-i18n="featuresLead">日常复制粘贴用快速面板，查看长内容和管理资料用工作台。</p></div>
+    <div class="features">
+      <article class="feature"><div class="card-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg></div><h3 data-i18n="feature1Title">更快找到</h3><p data-i18n="feature1">关键词、中文拼音、类型、时间与收藏筛选。来源和大小默认隐藏，内容更清楚。</p></article>
+      <article class="feature"><div class="card-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bookmark"/></svg></div><h3 data-i18n="feature2Title">重复使用</h3><p data-i18n="feature2">分组保存常用语；用键盘选择、快捷粘贴，或打开完整工作台查看。</p></article>
+      <article class="feature"><div class="card-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-export"/></svg></div><h3 data-i18n="feature3Title">处理与导出</h3><p data-i18n="feature3">拆词、文本变换及多格式导出集中在需要的位置，原有快捷键保留。</p></article></div>
   </section>
 
   <section class="section" id="tour">
-    <div class="section-head"><h2 data-i18n="tourTitle">看看实际界面。</h2><p data-i18n="tourLead">所有截图均使用合成资料。点击图片可查看原图；详细指南还包含备份、回收站、拆词和变换窗口。</p></div>
+    <div class="section-head"><h2 data-i18n="tourTitle">界面预览</h2><p data-i18n="tourLead">所有截图均使用合成资料。点击图片可查看原图；详细指南还包含备份、回收站、拆词和变换窗口。</p></div>
     <div class="gallery">
-      <figure class="shot"><a href="images/v4-search.png"><img src="images/v4-search.png" loading="lazy" decoding="async" alt="搜索和筛选示例" data-alt-en="Search and filters"></a><figcaption data-i18n="shotSearch">搜索与筛选：先找到，再使用。</figcaption></figure>
-      <figure class="shot"><a href="images/v4-phrases.png"><img src="images/v4-phrases.png" loading="lazy" decoding="async" alt="常用语分组" data-alt-en="Reusable phrase groups"></a><figcaption data-i18n="shotPhrases">常用语：反复使用的内容集中保存。</figcaption></figure>
-      <figure class="shot shot-wide"><a href="images/v4-workbench.png"><img src="images/v4-workbench.png" loading="lazy" decoding="async" alt="按需工作台和完整预览" data-alt-en="Optional workbench and complete preview"></a><figcaption data-i18n="shotWorkbench">工作台：查看完整内容，再定位回快速面板。</figcaption></figure>
-      <figure class="shot"><a href="images/v4-data.png"><img src="images/v4-data.png" loading="lazy" decoding="async" alt="设置中的资料管理" data-alt-en="Data management in Settings"></a><figcaption data-i18n="shotData">资料管理：按目的选择备份、导入或误删恢复。</figcaption></figure>
-      <figure class="shot"><a href="images/v4-import.png"><img src="images/v4-import.png" loading="lazy" decoding="async" alt="合并导入预览" data-alt-en="Preview selected content before merge import"></a><figcaption data-i18n="shotImport">合并导入：看清重复和冲突，再加入需要的资料。</figcaption></figure>
+      <figure class="shot">
+        <a href="images/v4-search.png"><img src="images/v4-search.png" width="600" height="780" loading="lazy" decoding="async" alt="搜索和筛选示例" data-alt-en="Search and filters"><span class="zoom"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-zoom"/></svg><span class="sr" data-i18n="preview">放大查看</span></span></a>
+        <figcaption data-i18n="shotSearch">搜索与筛选：先找到，再使用。</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="images/v4-phrases.png"><img src="images/v4-phrases.png" width="600" height="780" loading="lazy" decoding="async" alt="常用语分组" data-alt-en="Reusable phrase groups"><span class="zoom"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-zoom"/></svg><span class="sr" data-i18n="preview">放大查看</span></span></a>
+        <figcaption data-i18n="shotPhrases">常用语：反复使用的内容集中保存。</figcaption>
+      </figure>
+      <figure class="shot shot-wide">
+        <a href="images/v4-workbench.png"><img src="images/v4-workbench.png" width="1098" height="807" loading="lazy" decoding="async" alt="按需工作台和完整预览" data-alt-en="Optional workbench and complete preview"><span class="zoom"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-zoom"/></svg><span class="sr" data-i18n="preview">放大查看</span></span></a>
+        <figcaption data-i18n="shotWorkbench">工作台：查看完整内容，再定位回快速面板。</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="images/v4-data.png"><img src="images/v4-data.png" width="700" height="940" loading="lazy" decoding="async" alt="设置中的资料管理" data-alt-en="Data management in Settings"><span class="zoom"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-zoom"/></svg><span class="sr" data-i18n="preview">放大查看</span></span></a>
+        <figcaption data-i18n="shotData">资料管理：按目的选择备份、导入或误删恢复。</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="images/v4-import.png"><img src="images/v4-import.png" width="778" height="947" loading="lazy" decoding="async" alt="合并导入预览" data-alt-en="Preview selected content before merge import"><span class="zoom"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-zoom"/></svg><span class="sr" data-i18n="preview">放大查看</span></span></a>
+        <figcaption data-i18n="shotImport">合并导入：看清重复和冲突，再加入需要的资料。</figcaption>
+      </figure>
     </div>
   </section>
 
   <section class="section" id="data">
-    <div class="section-head"><h2 data-i18n="dataTitle">资料管理，按目的选择。</h2><p data-i18n="dataLead">都在“设置 → 数据”中，三种操作的结果各不相同。</p></div>
-    <div class="table-wrap"><table><thead><tr><th data-i18n="dataGoal">你的目的</th><th data-i18n="dataAction">选择的操作</th><th data-i18n="dataResult">结果</th></tr></thead><tbody>
-      <tr><td data-i18n="backupGoal">留副本，或回到整份库</td><td data-i18n="backupAction">完整备份与恢复</td><td data-i18n="backupResult">历史、常用语、回收站、设置与引用图片打成ZIP；恢复先预览、备份当前库，再替换。</td></tr>
-      <tr><td data-i18n="importGoal">挑一些旧资料加入</td><td data-i18n="importAction">合并导入资料</td><td data-i18n="importResult">从JSON或ZIP选择内容；重复跳过、同名分组另建、冲突触发词停用，保留当前内容和设置。</td></tr>
-      <tr><td data-i18n="trashGoal">找回误删记录</td><td data-i18n="trashAction">回收站</td><td data-i18n="trashResult">手动删除最多保留30天、5000条；满时拒绝新删除，自动历史裁剪不进入回收站。</td></tr>
+    <div class="section-head"><h2 data-i18n="dataTitle">资料管理</h2><p data-i18n="dataLead">都在“设置 → 数据”中，三种操作的结果各不相同。</p></div>
+    <p class="hint small"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-right"/></svg><span data-i18n="scroll">左右滑动表格可查看完整信息</span></p>
+    <div class="table-wrap" role="region" tabindex="0" aria-label="资料管理" data-label="dataTitle"><table><thead><tr><th data-i18n="dataGoal">你的目的</th><th data-i18n="dataAction">选择的操作</th><th data-i18n="dataResult">结果</th></tr></thead><tbody>
+      <tr><td data-i18n="backupGoal">留副本，或回到整份库</td><td><div class="entry"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-backup"/></svg><span data-i18n="backupAction">完整备份与恢复</span></div></td><td data-i18n="backupResult">历史、常用语、回收站、设置与引用图片打成ZIP；恢复先预览、备份当前库，再替换。</td></tr>
+      <tr><td data-i18n="importGoal">挑一些旧资料加入</td><td><div class="entry"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-merge"/></svg><span data-i18n="importAction">合并导入资料</span></div></td><td data-i18n="importResult">从JSON或ZIP选择内容；重复跳过、同名分组另建、冲突触发词停用，保留当前内容和设置。</td></tr>
+      <tr><td data-i18n="trashGoal">找回误删记录</td><td><div class="entry"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg><span data-i18n="trashAction">回收站</span></div></td><td data-i18n="trashResult">手动删除最多保留30天、5000条；满时拒绝新删除，自动历史裁剪不进入回收站。</td></tr>
     </tbody></table></div>
     <p class="small" style="margin-top:16px" data-i18n="dataNote">JSON不携带图片正文，缺图条目不能导入；导入容量不足会取消。外部文件记录只保存路径，不复制原文件正文。</p>
   </section>
 
   <section class="section" id="limits">
-    <div class="section-head"><h2 data-i18n="limitsTitle">使用前，知道这几件事。</h2></div>
-    <details><summary data-i18n="limit1Title">升级前先备份，便携资料与exe同层</summary><p data-i18n="limit1">正常退出后替换原位置的exe，保留ClawBoard数据.json与images文件夹。目录不可写时资料回退到系统用户资料目录，在托盘“关于”可确认实际位置。</p></details>
-    <details><summary data-i18n="limit2Title">显示遮罩不等于加密</summary><p data-i18n="limit2">资料、图片、导出与备份保存原文，敏感识别也有边界。采集、搜索与变换在本机进行；默认更新检查访问GitHub，可在设置关闭。</p></details>
-    <details><summary data-i18n="limit3Title">输入法与管理员窗口有降级方式</summary><p data-i18n="limit3">触发词仅支持独立标准US键盘；微软拼音的“中”“英”模式仍暂停展开，复制、搜索和点击常用语正常可用。管理员或未知权限目标请在复制成功后手动Ctrl+V。</p></details>
+    <div class="section-head"><h2 data-i18n="limitsTitle">常见问题与使用限制</h2></div>
+    <details><summary><span data-i18n="limit1Title">升级前先备份，便携资料与exe同层</span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-down"/></svg></summary><p data-i18n="limit1">正常退出后替换原位置的exe，保留ClawBoard数据.json与images文件夹。目录不可写时资料回退到系统用户资料目录，在托盘“关于”可确认实际位置。</p></details>
+    <details><summary><span data-i18n="limit2Title">显示遮罩不等于加密</span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-down"/></svg></summary><p data-i18n="limit2">资料、图片、导出与备份保存原文，敏感识别也有边界。采集、搜索与变换在本机进行；默认更新检查访问GitHub，可在设置关闭。</p></details>
+    <details><summary><span data-i18n="limit3Title">输入法与管理员窗口有降级方式</span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-down"/></svg></summary><p data-i18n="limit3">触发词仅支持独立标准US键盘；微软拼音的“中”“英”模式仍暂停展开，复制、搜索和点击常用语正常可用。管理员或未知权限目标请在复制成功后手动Ctrl+V。</p></details>
     <p class="small" style="margin-top:15px"><span data-i18n="validation">具体构建的测试与未覆盖场景，见</span> <a href="https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/docs/WINDOWS_VALIDATION.md" data-i18n="validationLink">Windows验证记录</a><span data-i18n="validationEnd">。不把截图当成全部交互、长期运行或完整无障碍验证。</span></p>
   </section>
 
   <section class="section" id="download">
-    <div class="download-box"><h2 data-i18n="downloadTitle">从一个小面板开始。</h2><p data-i18n="downloadLead">便携版解压即用；也可以选择安装向导，或下载便于转发的完整分享包。</p><div class="actions"><a class="button primary" href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-portable.zip" data-i18n="download">下载便携版</a><a class="button" href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-setup.exe" data-i18n="installer">安装包</a><a class="button" href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-windows.zip" data-i18n="bundle">完整分享包</a></div><div class="download-links"><a href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/SHA256SUMS.txt" data-i18n="checksums">校验清单</a><a data-guide href="https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/docs/getting-started.md" data-i18n="guide">使用指南</a><a href="https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/CHANGELOG.md" data-i18n="changelog">更新记录</a></div></div>
+    <div class="download-box"><h2 data-i18n="downloadTitle">从一个小面板开始。</h2><p data-i18n="downloadLead">便携版解压即用；也可以选择安装向导，或下载便于转发的完整分享包。</p><div class="actions">
+        <a class="button primary" href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-portable.zip"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-download"/></svg><span data-i18n="download">下载便携版</span></a>
+        <a class="button" href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-setup.exe"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-install"/></svg><span data-i18n="installer">安装包</span></a>
+        <a class="button" href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/ClawBoard-4.0.0-windows.zip"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-package"/></svg><span data-i18n="bundle">完整分享包</span></a></div><div class="download-links"><a href="https://github.com/pay-and-gain/ClawBoard/releases/download/v4.0.0/SHA256SUMS.txt"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-shield"/></svg><span data-i18n="checksums">校验清单</span></a><a data-guide href="https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/docs/getting-started.md"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-book"/></svg><span data-i18n="guide">使用指南</span></a><a href="https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/CHANGELOG.md" data-i18n="changelog">更新记录</a></div></div>
   </section>
 </main>
 <footer class="site-footer"><div class="wrap footer-inner"><span>ClawBoard · Windows · MIT</span><span><a href="https://github.com/pay-and-gain/ClawBoard" data-i18n="source">项目源码</a> · <a href="https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/docs/maintenance/HANDOFF.md" data-i18n="handoff">维护与归档</a></span></div></footer>
+<dialog id="lightbox" aria-modal="true" aria-label="截图预览" data-label="viewer" aria-describedby="caption">
+  <div class="viewer">
+    <div class="viewer-bar">
+      <span id="count"></span>
+      <button id="translate" data-i18n="langSwitch" lang="en">English</button>
+      <button id="close" aria-label="关闭预览" data-label="close" autofocus><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
+    </div>
+    <img id="full" alt="">
+    <p id="caption" aria-live="polite" aria-atomic="true"></p>
+    <div class="viewer-controls">
+      <button id="prev"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-left"/></svg><span data-i18n="prev">上一张</span></button>
+      <a id="original" target="_blank" rel="noopener noreferrer" aria-label="在新标签页打开原图" data-label="original"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-external"/></svg><span data-i18n="original">在新标签页打开原图</span></a>
+      <button id="next"><span data-i18n="next">下一张</span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-right"/></svg></button>
+    </div>
+  </div>
+</dialog>
 <script>
-(function(){
+(() => {
 'use strict';
-const copy={
-zh:{navStart:'开始',navTour:'界面',navData:'资料',theme:'亮 / 暗',heroTitle:'复制过的内容，随时用得上。',heroLead:'热键唤起，搜索，选择后粘贴。日常用一个小面板，需要时再打开完整预览、处理工具与资料管理。',download:'下载便携版',guide:'使用指南',heroNote:'无需安装 Python · 不要求账号 · 资料保存在本机',heroCaption:'熟悉的小面板，清楚的主要操作。',startTitle:'先完成一次复制与粘贴。',startLead:'完整解压便携包，运行 ClawBoard.exe，再用一段示例文字试一下。',step1Title:'复制',step1:'在其他应用复制文字、图片或文件路径。',step2Title:'找回',step2:'回到输入位置，按',step2End:'，搜索需要的记录。',step3Title:'粘贴',step3:'单击记录或按 Enter。目标拒绝自动输入时，在目标框手动 Ctrl+V。',featuresTitle:'常用的直接用，更多的按需打开。',featuresLead:'保留已有能力，收拢低频入口。主要保存和确认操作放在顶部，长内容在下面滚动。',feature1Title:'更快找到',feature1:'关键词、中文拼音、类型、时间与收藏筛选。来源和大小默认隐藏，内容更清楚。',feature2Title:'重复使用',feature2:'分组保存常用语；用键盘选择、快捷粘贴，或打开完整工作台查看。',feature3Title:'处理与导出',feature3:'拆词、文本变换及多格式导出集中在需要的位置，原有快捷键保留。',tourTitle:'看看实际界面。',tourLead:'所有截图均使用合成资料。点击图片可查看原图；详细指南还包含备份、回收站、拆词和变换窗口。',shotSearch:'搜索与筛选：先找到，再使用。',shotPhrases:'常用语：反复使用的内容集中保存。',shotWorkbench:'工作台：查看完整内容，再定位回快速面板。',shotData:'资料管理：按目的选择备份、导入或误删恢复。',shotImport:'合并导入：看清重复和冲突，再加入需要的资料。',dataTitle:'资料管理，按目的选择。',dataLead:'都在“设置 → 数据”中，三种操作的结果各不相同。',dataGoal:'你的目的',dataAction:'选择的操作',dataResult:'结果',backupGoal:'留副本，或回到整份库',backupAction:'完整备份与恢复',backupResult:'历史、常用语、回收站、设置与引用图片打成ZIP；恢复先预览、备份当前库，再替换。',importGoal:'挑一些旧资料加入',importAction:'合并导入资料',importResult:'从JSON或ZIP选择内容；重复跳过、同名分组另建、冲突触发词停用，保留当前内容和设置。',trashGoal:'找回误删记录',trashAction:'回收站',trashResult:'手动删除最多保留30天、5000条；满时拒绝新删除，自动历史裁剪不进入回收站。',dataNote:'JSON不携带图片正文，缺图条目不能导入；导入容量不足会取消。外部文件记录只保存路径，不复制原文件正文。',limitsTitle:'使用前，知道这几件事。',limit1Title:'升级前先备份，便携资料与exe同层',limit1:'正常退出后替换原位置的exe，保留ClawBoard数据.json与images文件夹。目录不可写时资料回退到系统用户资料目录，在托盘“关于”可确认实际位置。',limit2Title:'显示遮罩不等于加密',limit2:'资料、图片、导出与备份保存原文，敏感识别也有边界。采集、搜索与变换在本机进行；默认更新检查访问GitHub，可在设置关闭。',limit3Title:'输入法与管理员窗口有降级方式',limit3:'触发词仅支持独立标准US键盘；微软拼音的“中”“英”模式仍暂停展开，复制、搜索和点击常用语正常可用。管理员或未知权限目标请在复制成功后手动Ctrl+V。',validation:'具体构建的测试与未覆盖场景，见',validationLink:'Windows验证记录',validationEnd:'。不把截图当成全部交互、长期运行或完整无障碍验证。',downloadTitle:'从一个小面板开始。',downloadLead:'便携版解压即用；也可以选择安装向导，或下载便于转发的完整分享包。',installer:'安装包',bundle:'完整分享包',checksums:'校验清单',changelog:'更新记录',source:'项目源码',handoff:'维护与归档'},
-en:{navStart:'Start',navTour:'Tour',navData:'Data',theme:'Light / dark',heroTitle:'Find what you copied. Use it again.',heroLead:'Open with a hotkey, search, select and paste. Keep a small panel for everyday use; open complete previews, tools and data management when needed.',download:'Download portable',guide:'User guide',heroNote:'No Python installation · No account required · Data stored locally',heroCaption:'A familiar small panel with clear primary actions.',startTitle:'Try one copy and paste.',startLead:'Extract the complete portable archive, run ClawBoard.exe, and try some sample text.',step1Title:'Copy',step1:'Copy text, images or file paths in another app.',step2Title:'Find',step2:'Return to the destination and press',step2End:', then search for your record.',step3Title:'Paste',step3:'Click a record or press Enter. If the destination rejects automatic input, press Ctrl+V there.',featuresTitle:'Common actions first. More when needed.',featuresLead:'Keep the capabilities and simplify the entry points. Primary Save and Confirm controls stay at the top while long content scrolls below.',feature1Title:'Find content',feature1:'Search by keywords or Chinese pinyin; filter by type, time and favorites. Source and size labels are hidden by default.',feature2Title:'Reuse phrases',feature2:'Keep reusable content in groups. Select and paste by keyboard, or inspect it in the wider workbench.',feature3Title:'Process and export',feature3:'Text splitting, transformations and export formats stay available where needed, with existing shortcuts retained.',tourTitle:'See the actual interface.',tourLead:'All screenshots use synthetic content. Click to view an original image. The guide also shows backup, recycle bin, split and transform windows.',shotSearch:'Search and filters: find first, then use.',shotPhrases:'Phrases: keep reusable content together.',shotWorkbench:'Workbench: inspect full content and locate it back in the quick panel.',shotData:'Data management: choose by your backup, import or recovery goal.',shotImport:'Merge import: inspect duplicates and conflicts before adding content.',dataTitle:'Choose by your data task.',dataLead:'All three entries are under Settings → Data (设置 → 数据), with different results.',dataGoal:'Your goal',dataAction:'Entry point',dataResult:'Result',backupGoal:'Keep a copy or return to a library',backupAction:'Complete backup and restore',backupResult:'A ZIP of history, phrases, recycle bin, settings and referenced images. Restore previews the package and backs up the current library before replacing it.',importGoal:'Add selected older content',importAction:'Merge import',importResult:'Select JSON or ZIP content. Skip duplicates, create separate groups for conflicting names, and disable occupied triggers. Keep current content and settings.',trashGoal:'Recover an accidental deletion',trashAction:'Recycle bin',trashResult:'Manual deletions remain for up to 30 days and 5,000 entries. A full bin rejects new deletions; automatic history-limit pruning is excluded.',dataNote:'JSON has no image bodies, so missing-image entries cannot be imported. Insufficient capacity cancels import. External file records retain paths rather than file bodies.',limitsTitle:'A few things to know.',limit1Title:'Back up first; portable data stays beside the exe',limit1:'Quit normally, replace the executable in its existing location, and retain ClawBoard数据.json and images. Unwritable folders use the system user-data directory; confirm the actual path in About.',limit2Title:'Display masking is not encryption',limit2:'Data, images, exports and backups contain original content. Detection has limits. Capture, search and transformations run locally; the default GitHub update check can be disabled.',limit3Title:'IME and elevated-window fallbacks',limit3:'Triggers require a separate standard US keyboard layout. Microsoft Pinyin in either mode pauses expansion; copy, search and phrase clicks still work. Elevated or unknown-privilege targets require manual Ctrl+V.',validation:'For build-specific checks and remaining scope, see',validationLink:'Windows validation',validationEnd:'. Screenshots do not establish complete interaction, long-term or accessibility testing.',downloadTitle:'Start with a small panel.',downloadLead:'Extract and run the portable build, choose the setup wizard, or download the complete bundle for sharing.',installer:'Installer',bundle:'Complete bundle',checksums:'Checksums',changelog:'Changelog',source:'Source code',handoff:'Maintenance archive'}
+const copy = {
+  "zh": {
+    "navStart": "开始",
+    "navTour": "界面",
+    "navData": "资料",
+    "theme": "切换深色模式",
+    "heroTitle": "复制过的内容，",
+    "heroLead": "唤起剪贴板历史，搜索文字、图片或文件路径，选中就能粘贴。需要查看全文或批量处理时，再打开工作台。",
+    "download": "下载便携版",
+    "guide": "使用指南",
+    "heroCaption": "快速面板 · 剪贴板历史",
+    "startTitle": "第一次使用",
+    "startLead": "完整解压便携包，运行 ClawBoard.exe，再用一段示例文字试一下。",
+    "step1Title": "复制",
+    "step1": "在其他应用复制文字、图片或文件路径。",
+    "step2Title": "找回",
+    "step2": "回到输入位置，按",
+    "step2End": "，搜索需要的记录。",
+    "step3Title": "粘贴",
+    "step3": "单击记录或按 Enter。目标拒绝自动输入时，在目标框手动 Ctrl+V。",
+    "featuresTitle": "从找回一条记录，到整理常用内容",
+    "featuresLead": "日常复制粘贴用快速面板，查看长内容和管理资料用工作台。",
+    "feature1Title": "更快找到",
+    "feature1": "关键词、中文拼音、类型、时间与收藏筛选。来源和大小默认隐藏，内容更清楚。",
+    "feature2Title": "重复使用",
+    "feature2": "分组保存常用语；用键盘选择、快捷粘贴，或打开完整工作台查看。",
+    "feature3Title": "处理与导出",
+    "feature3": "拆词、文本变换及多格式导出集中在需要的位置，原有快捷键保留。",
+    "tourTitle": "界面预览",
+    "tourLead": "所有截图均使用合成资料。点击图片可查看原图；详细指南还包含备份、回收站、拆词和变换窗口。",
+    "shotSearch": "搜索与筛选：先找到，再使用。",
+    "shotPhrases": "常用语：反复使用的内容集中保存。",
+    "shotWorkbench": "工作台：查看完整内容，再定位回快速面板。",
+    "shotData": "资料管理：按目的选择备份、导入或误删恢复。",
+    "shotImport": "合并导入：看清重复和冲突，再加入需要的资料。",
+    "dataTitle": "资料管理",
+    "dataLead": "都在“设置 → 数据”中，三种操作的结果各不相同。",
+    "dataGoal": "你的目的",
+    "dataAction": "选择的操作",
+    "dataResult": "结果",
+    "backupGoal": "留副本，或回到整份库",
+    "backupAction": "完整备份与恢复",
+    "backupResult": "历史、常用语、回收站、设置与引用图片打成ZIP；恢复先预览、备份当前库，再替换。",
+    "importGoal": "挑一些旧资料加入",
+    "importAction": "合并导入资料",
+    "importResult": "从JSON或ZIP选择内容；重复跳过、同名分组另建、冲突触发词停用，保留当前内容和设置。",
+    "trashGoal": "找回误删记录",
+    "trashAction": "回收站",
+    "trashResult": "手动删除最多保留30天、5000条；满时拒绝新删除，自动历史裁剪不进入回收站。",
+    "dataNote": "JSON不携带图片正文，缺图条目不能导入；导入容量不足会取消。外部文件记录只保存路径，不复制原文件正文。",
+    "limitsTitle": "常见问题与使用限制",
+    "limit1Title": "升级前先备份，便携资料与exe同层",
+    "limit1": "正常退出后替换原位置的exe，保留ClawBoard数据.json与images文件夹。目录不可写时资料回退到系统用户资料目录，在托盘“关于”可确认实际位置。",
+    "limit2Title": "显示遮罩不等于加密",
+    "limit2": "资料、图片、导出与备份保存原文，敏感识别也有边界。采集、搜索与变换在本机进行；默认更新检查访问GitHub，可在设置关闭。",
+    "limit3Title": "输入法与管理员窗口有降级方式",
+    "limit3": "触发词仅支持独立标准US键盘；微软拼音的“中”“英”模式仍暂停展开，复制、搜索和点击常用语正常可用。管理员或未知权限目标请在复制成功后手动Ctrl+V。",
+    "validation": "具体构建的测试与未覆盖场景，见",
+    "validationLink": "Windows验证记录",
+    "validationEnd": "。不把截图当成全部交互、长期运行或完整无障碍验证。",
+    "downloadTitle": "从一个小面板开始。",
+    "downloadLead": "便携版解压即用；也可以选择安装向导，或下载便于转发的完整分享包。",
+    "installer": "安装包",
+    "bundle": "完整分享包",
+    "checksums": "校验清单",
+    "changelog": "更新记录",
+    "source": "项目源码",
+    "handoff": "维护与归档",
+    "skip": "跳到主要内容",
+    "nav": "页面导航",
+    "prefs": "语言和外观",
+    "heroEnd": "随时用得上。",
+    "hotkey": "唤起面板",
+    "noPython": "无需安装 Python",
+    "noAccount": "无需账号",
+    "local": "资料保存在本机",
+    "scroll": "左右滑动表格可查看完整信息",
+    "viewer": "截图预览",
+    "prev": "上一张",
+    "next": "下一张",
+    "close": "关闭预览",
+    "original": "在新标签页打开原图",
+    "preview": "放大查看",
+    "navDownload": "下载",
+    "langSwitch": "English"
+  },
+  "en": {
+    "navStart": "Start",
+    "navTour": "Tour",
+    "navData": "Data",
+    "theme": "Toggle dark mode",
+    "heroTitle": "Find what you copied.",
+    "heroLead": "Search your clipboard history for text, images or file paths and paste a result. Open the workbench for full previews and more tools.",
+    "download": "Download portable",
+    "guide": "User guide",
+    "heroCaption": "Quick panel · Clipboard history",
+    "startTitle": "Getting started",
+    "startLead": "Extract the complete portable archive, run ClawBoard.exe, and try some sample text.",
+    "step1Title": "Copy",
+    "step1": "Copy text, images or file paths in another app.",
+    "step2Title": "Find",
+    "step2": "Return to the destination and press",
+    "step2End": ", then search for your record.",
+    "step3Title": "Paste",
+    "step3": "Click a record or press Enter. If the destination rejects automatic input, press Ctrl+V there.",
+    "featuresTitle": "Find, reuse and export",
+    "featuresLead": "Use the quick panel for everyday pastes and the workbench to review longer content and manage your library.",
+    "feature1Title": "Find content",
+    "feature1": "Search by keywords or Chinese pinyin; filter by type, time and favorites. Source and size labels are hidden by default.",
+    "feature2Title": "Reuse phrases",
+    "feature2": "Keep reusable content in groups. Select and paste by keyboard, or inspect it in the wider workbench.",
+    "feature3Title": "Process and export",
+    "feature3": "Text splitting, transformations and export formats stay available where needed, with existing shortcuts retained.",
+    "tourTitle": "Interface tour",
+    "tourLead": "All screenshots use synthetic content. Click to view an original image. The guide also shows backup, recycle bin, split and transform windows.",
+    "shotSearch": "Search and filters: find first, then use.",
+    "shotPhrases": "Phrases: keep reusable content together.",
+    "shotWorkbench": "Workbench: inspect full content and locate it back in the quick panel.",
+    "shotData": "Data management: choose by your backup, import or recovery goal.",
+    "shotImport": "Merge import: inspect duplicates and conflicts before adding content.",
+    "dataTitle": "Manage your library",
+    "dataLead": "All three entries are under Settings → Data (设置 → 数据), with different results.",
+    "dataGoal": "Your goal",
+    "dataAction": "Entry point",
+    "dataResult": "Result",
+    "backupGoal": "Keep a copy or return to a library",
+    "backupAction": "Complete backup and restore",
+    "backupResult": "A ZIP of history, phrases, recycle bin, settings and referenced images. Restore previews the package and backs up the current library before replacing it.",
+    "importGoal": "Add selected older content",
+    "importAction": "Merge import",
+    "importResult": "Select JSON or ZIP content. Skip duplicates, create separate groups for conflicting names, and disable occupied triggers. Keep current content and settings.",
+    "trashGoal": "Recover an accidental deletion",
+    "trashAction": "Recycle bin",
+    "trashResult": "Manual deletions remain for up to 30 days and 5,000 entries. A full bin rejects new deletions; automatic history-limit pruning is excluded.",
+    "dataNote": "JSON has no image bodies, so missing-image entries cannot be imported. Insufficient capacity cancels import. External file records retain paths rather than file bodies.",
+    "limitsTitle": "Questions and limitations",
+    "limit1Title": "Back up first; portable data stays beside the exe",
+    "limit1": "Quit normally, replace the executable in its existing location, and retain ClawBoard数据.json and images. Unwritable folders use the system user-data directory; confirm the actual path in About.",
+    "limit2Title": "Display masking is not encryption",
+    "limit2": "Data, images, exports and backups contain original content. Detection has limits. Capture, search and transformations run locally; the default GitHub update check can be disabled.",
+    "limit3Title": "IME and elevated-window fallbacks",
+    "limit3": "Triggers require a separate standard US keyboard layout. Microsoft Pinyin in either mode pauses expansion; copy, search and phrase clicks still work. Elevated or unknown-privilege targets require manual Ctrl+V.",
+    "validation": "For build-specific checks and remaining scope, see",
+    "validationLink": "Windows validation",
+    "validationEnd": ". Screenshots do not establish complete interaction, long-term or accessibility testing.",
+    "downloadTitle": "Start with a small panel.",
+    "downloadLead": "Extract and run the portable build, choose the setup wizard, or download the complete bundle for sharing.",
+    "installer": "Installer",
+    "bundle": "Complete bundle",
+    "checksums": "Checksums",
+    "changelog": "Changelog",
+    "source": "Source code",
+    "handoff": "Maintenance archive",
+    "skip": "Skip to content",
+    "nav": "Page navigation",
+    "prefs": "Language and appearance",
+    "heroEnd": "Use it again.",
+    "hotkey": "Open panel",
+    "noPython": "No Python needed",
+    "noAccount": "No account",
+    "local": "Stored locally",
+    "scroll": "Scroll horizontally to see the full table",
+    "viewer": "Screenshot viewer",
+    "prev": "Previous",
+    "next": "Next",
+    "close": "Close preview",
+    "original": "Open original in a new tab",
+    "preview": "Enlarge screenshot",
+    "navDownload": "Download",
+    "langSwitch": "中文"
+  }
 };
-let language='zh';
-function useLanguage(value){
-language=value==='en'?'en':'zh';
-document.documentElement.lang=language==='en'?'en':'zh-CN';
-document.querySelectorAll('[data-i18n]').forEach(el=>{const text=copy[language][el.dataset.i18n];if(text!==undefined)el.textContent=text;});
-document.querySelectorAll('[data-lang]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.lang===language)));
-document.querySelectorAll('[data-guide]').forEach(el=>{el.href='https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/docs/getting-started'+(language==='en'?'.en':'')+'.md';});
-document.querySelectorAll('img[data-alt-en]').forEach(el=>{if(!el.dataset.altZh)el.dataset.altZh=el.alt;el.alt=language==='en'?el.dataset.altEn:el.dataset.altZh;});
-document.title=language==='en'?'ClawBoard · Find what you copied':'ClawBoard · 复制过的内容，随时用得上';
-document.querySelector('meta[name=description]').content=language==='en'?'Windows clipboard history and reusable phrases. Find content, preview, merge import and keep complete backups.':'ClawBoard：Windows剪贴板历史与常用语。快速找回内容，按需打开工作台，使用完整备份、合并导入和回收站管理资料。';
-try{localStorage.setItem('clawboard-site-language',language);}catch{}
+const root = document.documentElement;
+const byId = id => document.getElementById(id);
+const dialog = byId('lightbox');
+const shots = [...document.querySelectorAll('figure a[href^="images/"]')];
+const scheme = matchMedia('(prefers-color-scheme: dark)');
+let language = 'zh';
+let index = 0;
+let opener;
+
+function showShot(number) {
+  index = (number + shots.length) % shots.length;
+  const link = shots[index];
+  byId('full').alt = link.querySelector('img').alt;
+  byId('full').src = link.href;
+  byId('original').href = link.href;
+  byId('count').textContent = (index + 1) + ' / ' + shots.length;
+  byId('caption').textContent = link.closest('figure').querySelector('figcaption').textContent;
 }
-document.documentElement.classList.add('js');
-document.querySelectorAll('[data-lang]').forEach(el=>el.addEventListener('click',()=>useLanguage(el.dataset.lang)));
-document.getElementById('theme').addEventListener('click',()=>{
-const current=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
-const next=current==='dark'?'light':'dark';document.documentElement.dataset.theme=next;
-try{localStorage.setItem('clawboard-site-theme',next);}catch{}
+
+function useLanguage(value) {
+  language = value === 'en' ? 'en' : 'zh';
+  const english = language === 'en';
+  const words = copy[language];
+  root.lang = english ? 'en' : 'zh-CN';
+  document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = words[el.dataset.i18n]);
+  document.querySelectorAll('[data-label]').forEach(el => el.setAttribute('aria-label', words[el.dataset.label]));
+  document.querySelectorAll('[data-lang]').forEach(el =>
+    el.setAttribute('aria-pressed', String(el.dataset.lang === language)));
+  document.querySelectorAll('[data-guide]').forEach(el => {
+    el.href = 'https://github.com/pay-and-gain/ClawBoard/blob/v4.0.0/docs/getting-started' + (english ? '.en' : '') + '.md';
+  });
+  document.querySelectorAll('img[data-alt-en]').forEach(el => {
+    if (!el.dataset.altZh) el.dataset.altZh = el.alt;
+    el.alt = english ? el.dataset.altEn : el.dataset.altZh;
+  });
+  byId('translate').lang = english ? 'zh-CN' : 'en';
+  if (dialog.open) showShot(index);
+  document.title=language==='en'?'ClawBoard · Find what you copied':'ClawBoard · 复制过的内容，随时用得上';
+  document.querySelector('meta[name=description]').content=language==='en'?'Windows clipboard history and reusable phrases. Find content, preview, merge import and keep complete backups.':'ClawBoard：Windows剪贴板历史与常用语。快速找回内容，按需打开工作台，使用完整备份、合并导入和回收站管理资料。';
+  try { localStorage.setItem('clawboard-site-language', language); } catch {}
+}
+
+function syncTheme() {
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : scheme.matches;
+  byId('theme').setAttribute('aria-pressed', String(dark));
+}
+byId('theme').addEventListener('click', () => {
+  root.dataset.theme = byId('theme').getAttribute('aria-pressed') === 'true' ? 'light' : 'dark';
+  syncTheme();
+  try { localStorage.setItem('clawboard-site-theme', root.dataset.theme); } catch {}
 });
-let preferred='zh';try{preferred=localStorage.getItem('clawboard-site-language')||((navigator.language||'').startsWith('zh')?'zh':'en');}catch{}
+scheme.addEventListener?.('change', syncTheme);
+syncTheme();
+document.querySelectorAll('[data-lang]').forEach(el =>
+  el.addEventListener('click', () => useLanguage(el.dataset.lang)));
+byId('translate').addEventListener('click', () => useLanguage(language === 'zh' ? 'en' : 'zh'));
+let preferred = navigator.language.startsWith('zh') ? 'zh' : 'en';
+try { preferred = localStorage.getItem('clawboard-site-language') || preferred; } catch {}
 useLanguage(preferred);
+root.classList.add('js');
+
+// Keep normal navigation for modified clicks and browsers without modal dialogs.
+if (typeof dialog.showModal === 'function') {
+  shots.forEach((link, i) => {
+    link.setAttribute('aria-haspopup', 'dialog');
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      opener = link;
+      showShot(i);
+      dialog.showModal();
+      event.preventDefault();
+      root.classList.add('viewing');
+      byId('close').focus();
+    });
+  });
+  byId('prev').addEventListener('click', () => showShot(index - 1));
+  byId('next').addEventListener('click', () => showShot(index + 1));
+  byId('close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      showShot(index + (event.key === 'ArrowLeft' ? -1 : 1));
+    }
+    // The native dialog handles Escape and makes the rest of the page inert.
+    if (event.key === 'Tab') {
+      const first = byId('translate'), last = byId('next');
+      if (event.shiftKey ? event.target === first : event.target === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+  });
+  dialog.addEventListener('close', () => {
+    root.classList.remove('viewing');
+    opener?.focus({preventScroll:true});
+  });
+}
+
+if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      entry.target.classList.add('arrive');
+    }
+  });
+  document.querySelectorAll('.section').forEach(section => {
+    if (section.getBoundingClientRect().top >= innerHeight) observer.observe(section);
+  });
+}
 })();
 </script>
 </body>
